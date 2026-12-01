@@ -19,6 +19,8 @@ import { ComplementosStore } from "../complementosStore";
 import { Database } from "./database";
 import { s } from "./styles";
 
+const MAX_CANTIDAD = 20;
+
 const paramToString = (value) => {
   if (value == null) return "";
   if (Array.isArray(value)) return String(value[0] ?? "");
@@ -35,7 +37,8 @@ const leerEstadoInicial = () => {
   const seleccion = {};
   if (seleccionRaw && typeof seleccionRaw === "object") {
     for (const [k, v] of Object.entries(seleccionRaw)) {
-      seleccion[String(k)] = Number(v) > 0 ? 1 : 0;
+      // Se conserva la cantidad elegida antes (p. ej. 2 porciones de aros)
+      seleccion[String(k)] = Math.max(0, Math.floor(Number(v) || 0));
     }
   }
 
@@ -119,8 +122,10 @@ const DetalleComplemento = () => {
     [gruposComplementos],
   );
 
-  const estaSeleccionado = (uuid) => (seleccion[String(uuid)] ?? 0) > 0;
+  const cantidadDe = (uuid) => seleccion[String(uuid)] ?? 0;
+  const estaSeleccionado = (uuid) => cantidadDe(uuid) > 0;
 
+  // Tocar la fila marca 1 o la quita; con + / − se piden más porciones.
   const toggle = (uuid) => {
     setSeleccion((prev) => ({
       ...prev,
@@ -128,8 +133,21 @@ const DetalleComplemento = () => {
     }));
   };
 
+  const cambiarCantidad = (uuid, delta) => {
+    setSeleccion((prev) => {
+      const actual = prev[String(uuid)] ?? 0;
+      const nueva = Math.min(MAX_CANTIDAD, Math.max(0, actual + delta));
+      return { ...prev, [String(uuid)]: nueva };
+    });
+  };
+
   const totalSeleccionados = useMemo(
-    () => opciones.filter((o) => estaSeleccionado(o.UUID)).length,
+    () => opciones.reduce((acc, o) => acc + cantidadDe(o.UUID), 0),
+    [opciones, seleccion],
+  );
+
+  const costoExtra = useMemo(
+    () => opciones.reduce((acc, o) => acc + cantidadDe(o.UUID) * (o.PRECIO || 0), 0),
     [opciones, seleccion],
   );
 
@@ -140,7 +158,7 @@ const DetalleComplemento = () => {
         UUID: o.UUID,
         NOMBRE: o.NOMBRE,
         PRECIO: o.PRECIO,
-        cantidad: 1,
+        cantidad: cantidadDe(o.UUID),
         nombreGrupo: o.nombreGrupo,
       }));
     ComplementosStore.setSeleccion(complementosSeleccionados);
@@ -208,12 +226,47 @@ const DetalleComplemento = () => {
                     />
                     <View style={s.complementoInfo}>
                       <Text style={s.complementoNombre}>{opcion.NOMBRE}</Text>
-                      {opcion.PRECIO > 0 && (
+                      {opcion.PRECIO > 0 ? (
                         <Text style={s.complementoPrecio}>
                           +${opcion.PRECIO.toFixed(2)}
+                          {cantidadDe(opcion.UUID) > 1 ? " c/u" : ""}
+                        </Text>
+                      ) : (
+                        <Text style={s.complementoSubtotal}>Sin costo</Text>
+                      )}
+                      {cantidadDe(opcion.UUID) > 1 && opcion.PRECIO > 0 && (
+                        <Text style={s.complementoSubtotal}>
+                          {cantidadDe(opcion.UUID)} × ${opcion.PRECIO.toFixed(2)} = $
+                          {(cantidadDe(opcion.UUID) * opcion.PRECIO).toFixed(2)}
                         </Text>
                       )}
                     </View>
+                    {seleccionado && (
+                      <View style={s.stepper}>
+                        <Pressable
+                          onPress={() => cambiarCantidad(opcion.UUID, -1)}
+                          style={[s.stepperBoton, s.stepperBotonQuitar]}
+                          hitSlop={6}
+                          accessibilityLabel={`Quitar una porción de ${opcion.NOMBRE}`}
+                        >
+                          <Ionicons
+                            name={cantidadDe(opcion.UUID) > 1 ? "remove" : "trash-outline"}
+                            size={normalize(18)}
+                            color={gb.gray800}
+                          />
+                        </Pressable>
+                        <Text style={s.stepperCantidad}>{cantidadDe(opcion.UUID)}</Text>
+                        <Pressable
+                          onPress={() => cambiarCantidad(opcion.UUID, 1)}
+                          style={s.stepperBoton}
+                          hitSlop={6}
+                          disabled={cantidadDe(opcion.UUID) >= MAX_CANTIDAD}
+                          accessibilityLabel={`Agregar una porción de ${opcion.NOMBRE}`}
+                        >
+                          <Ionicons name="add" size={normalize(18)} color="#FFFFFF" />
+                        </Pressable>
+                      </View>
+                    )}
                   </Pressable>
                 );
               })}
@@ -223,6 +276,12 @@ const DetalleComplemento = () => {
       )}
 
       <View style={s.footer}>
+        {costoExtra > 0 && (
+          <View style={s.footerResumen}>
+            <Text style={s.footerResumenTexto}>Costo de complementos</Text>
+            <Text style={s.footerResumenMonto}>+${costoExtra.toFixed(2)}</Text>
+          </View>
+        )}
         <Button
           gradient={[gb.green500, gb.green400]}
           onPress={handleGuardar}

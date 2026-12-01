@@ -94,6 +94,7 @@ export default class Database {
         `UPDATE COMANDA SET
            ESTATUS = 2,
            ACTIVO = 0,
+           FECHA_CIERRE = CURRENT_TIMESTAMP,
            SUBTOTAL = CASE
              WHEN SUBTOTAL IS NULL OR SUBTOTAL = 0 THEN ? ELSE SUBTOTAL END,
            TOTAL = CASE

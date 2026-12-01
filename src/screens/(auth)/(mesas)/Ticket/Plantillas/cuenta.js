@@ -111,15 +111,18 @@ export const construirLineasCuenta = ({
         });
         for (const comp of renglon.complementos ?? []) {
             const cNombre = comp.COMP_NOMBRE ?? comp.complemento?.NOMBRE ?? '---';
-            const cPrecio = comp.COMP_PRECIO ?? comp.complemento?.PRECIO ?? 0;
-            if (cPrecio > 0) {
+            const cUnit = Number(comp.PRECIO_VENTA ?? comp.COMP_PRECIO ?? comp.complemento?.PRECIO ?? 0) || 0;
+            const cCantNum = Number(comp.CANTIDAD) > 0 ? Number(comp.CANTIDAD) : 1;
+            const cImporte = Number(comp.TOTAL ?? cUnit * cCantNum) || 0;
+            const cCant = cCantNum > 1 ? `${cCantNum}x ` : '';
+            if (cImporte > 0) {
                 lineas.push({
                     kind: 'pair',
-                    left: `  + ${cNombre}`,
-                    right: fmt$(cPrecio),
+                    left: `  + ${cCant}${cNombre}`,
+                    right: fmt$(cImporte),
                 });
             } else {
-                lineas.push({ kind: 'left', text: `  + ${cNombre}` });
+                lineas.push({ kind: 'left', text: `  + ${cCant}${cNombre}` });
             }
         }
     }

@@ -525,7 +525,8 @@ export const DatabaseSchema = {
           ACTIVO INTEGER DEFAULT 1,
           ORIGEN NVARCHAR DEFAULT 'POS',
           ID_PEDIDO_DIGITAL NVARCHAR,
-          TIPO_ENTREGA NVARCHAR
+          TIPO_ENTREGA NVARCHAR,
+          FECHA_CIERRE DATETIME
         )
       `,
       dependencies: ["SUCURSAL", "MESA", "CLIENTES"],

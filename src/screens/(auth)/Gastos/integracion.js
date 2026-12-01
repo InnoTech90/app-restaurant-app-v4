@@ -67,9 +67,18 @@ export class integracionGastos {
   static sincronizarGastos = async () => {
     const headers = await getDeviceAuthHeaders();
 
-    const pendientes = await Database.getRegistrosPendientes();
+    let pendientes = await Database.getRegistrosPendientes();
     if (pendientes.length === 0) {
       return { sincronizados: 0 };
+    }
+
+    // Si en el panel movieron un concepto a otro grupo, la tablet aún tiene el
+    // grupo viejo y el servidor descartaría el gasto: primero se baja el catálogo.
+    try {
+      await integracionGastos.actualizarCatalogo();
+      pendientes = await Database.getRegistrosPendientes();
+    } catch (e) {
+      // Sin catálogo nuevo se intenta con el que hay.
     }
 
     const records = pendientes.map((r) => ({
@@ -81,8 +90,9 @@ export class integracionGastos {
       expenseDate: expenseDateCiudadDeMexico(r.FECHA),
     }));
 
+    let respuesta = null;
     try {
-      await deviceApi.post(
+      respuesta = await deviceApi.post(
         "/devices/synchronize-expenses",
         { records },
         { headers },
@@ -92,14 +102,29 @@ export class integracionGastos {
         throw new Error(obtenerMensajeErrorRed(error, MENSAJE_NO_SE_PUDO_CONECTAR));
       }
       const detalle = mensajeErrorApi(error);
+      if (detalle && /No valid expense records|do not match/i.test(detalle)) {
+        throw new Error(
+          `${pendientes.length} gasto(s) tienen un concepto que ya no existe o se movió en el panel. Edítalos, elige otro concepto y vuelve a sincronizar.`,
+        );
+      }
       if (detalle) throw new Error(detalle);
       throw new Error(error?.message || MENSAJE_NO_SE_PUDO_CONECTAR);
     }
 
-    const ids = pendientes.map((r) => r.ID);
+    // El servidor descarta los gastos cuyo grupo/concepto ya no existe en la
+    // sucursal (p. ej. se borró o se movió en el panel). Antes se marcaban como
+    // enviados y se perdían sin aviso: ahora se quedan pendientes.
+    const descartados = new Set(
+      (respuesta?.data?.data?.discardedRecords ?? [])
+        .map((d) => Number(d?.index))
+        .filter((i) => Number.isInteger(i)),
+    );
+    const ids = pendientes
+      .filter((_, i) => !descartados.has(i))
+      .map((r) => r.ID);
     await Database.marcarRegistrosSincronizados(ids);
 
-    return { sincronizados: ids.length };
+    return { sincronizados: ids.length, descartados: descartados.size };
   };
 
   /**

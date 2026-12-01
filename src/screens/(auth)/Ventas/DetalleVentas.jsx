@@ -458,11 +458,17 @@ const DetalleVentas = () => {
                   precioUnitario={art.PRECIO_VENTA ?? art.ARTICULO_PRECIO ?? 0}
                   descuento={descuentoArticulo(art)}
                   total={art.TOTAL}
-                  complementos={(art.complementos ?? []).map((c) => ({
-                    id: c.ID,
-                    nombre: c.COMP_NOMBRE ?? "Complemento",
-                    precio: c.COMP_PRECIO ?? 0,
-                  }))}
+                  complementos={(art.complementos ?? []).map((c) => {
+                    const cant = Number(c.CANTIDAD) > 0 ? Number(c.CANTIDAD) : 1;
+                    const unit = Number(c.PRECIO_VENTA ?? c.COMP_PRECIO ?? 0) || 0;
+                    return {
+                      id: c.ID,
+                      nombre: c.COMP_NOMBRE ?? "Complemento",
+                      cantidad: cant,
+                      // precio = importe del renglón (cantidad × precio)
+                      precio: Number(c.TOTAL ?? cant * unit) || 0,
+                    };
+                  })}
                 />
               ))}
             </View>

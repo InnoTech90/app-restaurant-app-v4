@@ -105,6 +105,7 @@ export default class PedidoEnLineaDatabase {
           `UPDATE COMANDA SET
              ESTATUS = 1,
              ACTIVO = 0,
+             FECHA_CIERRE = CURRENT_TIMESTAMP,
              SINCRONIZADO = 0,
              ORIGEN = 'ONLINE',
              TIPO_ENTREGA = ?,

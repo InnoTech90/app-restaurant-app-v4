@@ -102,7 +102,8 @@ export const construirLineasPreparacion = ({
         for (const comp of renglon.complementos ?? []) {
             const nombreComp = nombreComplemento(comp);
             if (!nombreComp) continue;
-            partir(`+ ${nombreComp}`, ANCHO - 3).forEach((linea, i) => {
+            const cantComp = Number(comp.CANTIDAD) > 1 ? `${Number(comp.CANTIDAD)}x ` : '';
+            partir(`+ ${cantComp}${nombreComp}`, ANCHO - 3).forEach((linea, i) => {
                 lineas.push({
                     kind: 'left',
                     text: i === 0 ? `   ${linea}` : `     ${linea}`.slice(0, ANCHO),

@@ -33,6 +33,15 @@ export async function runDatabaseMigrations(db) {
     "ALTER TABLE COMANDA_ARTICULO ADD COLUMN DESCUENTO REAL DEFAULT 0",
   );
 
+  // Hora de cobro/cancelación de la comanda: es la fecha de la venta que se
+  // manda al servidor (FECHA es cuando se abrió la mesa).
+  await ensureColumn(
+    db,
+    "COMANDA",
+    "FECHA_CIERRE",
+    "ALTER TABLE COMANDA ADD COLUMN FECHA_CIERRE DATETIME",
+  );
+
   await ensureColumn(
     db,
     "HISTORIAL_CAJA",

@@ -30,10 +30,10 @@ export default class VentasDatabase {
     let filtroPeriodo = "";
     const params = [];
     if (periodo === "hoy") {
-      filtroPeriodo = "AND c.FECHA >= ? AND c.FECHA < ?";
+      filtroPeriodo = "AND COALESCE(c.FECHA_CIERRE, c.FECHA) >= ? AND COALESCE(c.FECHA_CIERRE, c.FECHA) < ?";
       params.push(inicioUtc, finUtc);
     } else if (periodo === "anteriores") {
-      filtroPeriodo = "AND (c.FECHA < ? OR c.FECHA >= ? OR c.FECHA IS NULL)";
+      filtroPeriodo = "AND (COALESCE(c.FECHA_CIERRE, c.FECHA) < ? OR COALESCE(c.FECHA_CIERRE, c.FECHA) >= ? OR COALESCE(c.FECHA_CIERRE, c.FECHA) IS NULL)";
       params.push(inicioUtc, finUtc);
     }
     const paginado =
@@ -46,7 +46,7 @@ export default class VentasDatabase {
         `SELECT
                 c.ID,
                 c.FICHA,
-                c.FECHA,
+                COALESCE(c.FECHA_CIERRE, c.FECHA) AS FECHA,
                 c.ESTATUS,
                 CASE
                   WHEN c.TOTAL IS NOT NULL AND c.TOTAL > 0 THEN c.TOTAL
@@ -118,7 +118,7 @@ export default class VentasDatabase {
                          THEN c.TOTAL END), 0) AS EFECTIVO
          FROM COMANDA c
          WHERE c.ACTIVO = 0 AND c.ESTATUS > 0
-           AND (c.FECHA < ? OR c.FECHA >= ? OR c.FECHA IS NULL)`,
+           AND (COALESCE(c.FECHA_CIERRE, c.FECHA) < ? OR COALESCE(c.FECHA_CIERRE, c.FECHA) >= ? OR COALESCE(c.FECHA_CIERRE, c.FECHA) IS NULL)`,
         [inicioUtc, finUtc],
       );
       return {

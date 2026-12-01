@@ -93,7 +93,9 @@ export class integracionVentas {
       deviceId,
       dinerId: v.DINER_UUID ?? null,
       status: mapEstatus(v.ESTATUS),
-      saleDate: formatearSaleDate(v.FECHA),
+      // Fecha de la venta = hora del cobro (FECHA es cuando se abrió la mesa;
+      // una mesa abierta el 23 y cobrada el 27 salía el 23 en el análisis).
+      saleDate: formatearSaleDate(v.FECHA_CIERRE || v.FECHA),
       deliveryCost: aNumero(v.COSTO_ENVIO),
       tip: aNumero(v.PROPINA),
       discount: aNumero(v.DESCUENTO),

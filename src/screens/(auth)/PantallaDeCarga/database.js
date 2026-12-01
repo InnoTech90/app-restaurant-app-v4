@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Device from "expo-device";
 import { DeviceEventEmitter } from "react-native";
-import { getDb } from "../../../utils/db";
+import { getDb, withDb } from "../../../utils/db";
 import { guardarLogoLocal } from "../../../utils/logoSucursal";
 
 export const SUCURSAL_INFO_UPDATED_EVENT = "sucursal-info-updated";
@@ -432,27 +432,33 @@ export class Database {
   }
 
   /**
-   * Inserta datos del menú
-   * Sin crear tablas - asume que MENU, GRUPO_ARTICULOS, ARTICULO, etc. ya existen
+   * Reemplaza el menú de la tablet por el que manda el servidor (el mismo de
+   * "Editar menú"). Todo va en una sola transacción: o queda el menú nuevo
+   * completo o se queda el anterior, nunca a medias.
+   * POSICION se guarda como el índice en que llega cada elemento: el servidor
+   * ya los manda ordenados como el panel, así el orden es idéntico aunque haya
+   * posiciones vacías o repetidas.
    */
   static async menuModel(data) {
-    const db = await getDb();
-
     const { menuId, menuGroups } = data?.data ?? {};
     if (!menuId || !Array.isArray(menuGroups)) return;
 
+    return withDb("PantallaDeCarga.menuModel", async (db) => {
+      await db.withTransactionAsync(async () => {
+        await Database.guardarMenu(db, menuId, menuGroups);
+      });
+    });
+  }
+
+  static async guardarMenu(db, menuId, menuGroups) {
     // UUIDs que manda el servidor: lo que no esté aquí se dio de baja, se movió
     // de menú o es de otra sucursal y debe salir de la tablet.
     const vivos = { grupos: [], articulos: [], gruposComp: [], complementos: [] };
 
-    // Insertar menú
     await db.runAsync(`INSERT OR IGNORE INTO MENU (UUID) VALUES (?)`, [menuId]);
 
-    let articlesCount = 0;
-    let complementsCount = 0;
-
-    // Insertar grupos de artículos
-    for (const grupo of menuGroups) {
+    for (const [iGrupo, grupo] of menuGroups.entries()) {
+      vivos.grupos.push(grupo.id);
       await db.runAsync(
         `INSERT INTO GRUPO_ARTICULOS (UUID, ID_MENU, NOMBRE, DESCRIPCION, POSICION)
          VALUES (?, ?, ?, ?, ?)
@@ -461,26 +467,29 @@ export class Database {
            NOMBRE = excluded.NOMBRE,
            DESCRIPCION = excluded.DESCRIPCION,
            POSICION = excluded.POSICION`,
-        [
-          grupo.id,
-          menuId,
-          grupo.name,
-          grupo.description ?? null,
-          grupo.position,
-        ],
+        [grupo.id, menuId, grupo.name, grupo.description ?? null, iGrupo],
       );
 
-      vivos.grupos.push(grupo.id);
-
-      // Insertar artículos
-      for (const articulo of grupo.articles || []) {
+      for (const [iArt, articulo] of (grupo.articles || []).entries()) {
         vivos.articulos.push(articulo.id);
         await db.runAsync(
-          `INSERT OR REPLACE INTO ARTICULO
-                        (UUID, ID_GRUPO, NOMBRE, NOMBRE_CORTO, DESCRIPCION, PRECIO,
-                         MENU_DIGITAL, PUNTO_IMPRESION, URL_IMAGEN, TIPO_INVENTARIO,
-                         POSICION, ORIGEN)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO ARTICULO
+             (UUID, ID_GRUPO, NOMBRE, NOMBRE_CORTO, DESCRIPCION, PRECIO,
+              MENU_DIGITAL, PUNTO_IMPRESION, URL_IMAGEN, TIPO_INVENTARIO,
+              POSICION, ORIGEN)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(UUID) DO UPDATE SET
+             ID_GRUPO = excluded.ID_GRUPO,
+             NOMBRE = excluded.NOMBRE,
+             NOMBRE_CORTO = excluded.NOMBRE_CORTO,
+             DESCRIPCION = excluded.DESCRIPCION,
+             PRECIO = excluded.PRECIO,
+             MENU_DIGITAL = excluded.MENU_DIGITAL,
+             PUNTO_IMPRESION = excluded.PUNTO_IMPRESION,
+             URL_IMAGEN = excluded.URL_IMAGEN,
+             TIPO_INVENTARIO = excluded.TIPO_INVENTARIO,
+             POSICION = excluded.POSICION,
+             ORIGEN = excluded.ORIGEN`,
           [
             articulo.id,
             grupo.id,
@@ -492,28 +501,27 @@ export class Database {
             articulo.printPointId ?? null,
             articulo.imageUrl ?? null,
             articulo.inventoryType ?? null,
-            articulo.position,
+            iArt,
             articulo.source ?? null,
           ],
         );
-        articlesCount++;
 
-        // Insertar grupos de complementos
-        for (const grupoComp of articulo.complementGroups || []) {
+        for (const [iGc, grupoComp] of (articulo.complementGroups || []).entries()) {
+          vivos.gruposComp.push(grupoComp.id);
           await db.runAsync(
             `INSERT INTO GRUPO_COMPLEMENTOS
-                            (UUID, ID_ARTICULO, NOMBRE, DESCRIPCION, MULTIPLE,
-                             MIN_SELECCION, MAX_SELECCION, REQUERIDO, POSICION)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                         ON CONFLICT(UUID) DO UPDATE SET
-                           ID_ARTICULO = excluded.ID_ARTICULO,
-                           NOMBRE = excluded.NOMBRE,
-                           DESCRIPCION = excluded.DESCRIPCION,
-                           MULTIPLE = excluded.MULTIPLE,
-                           MIN_SELECCION = excluded.MIN_SELECCION,
-                           MAX_SELECCION = excluded.MAX_SELECCION,
-                           REQUERIDO = excluded.REQUERIDO,
-                           POSICION = excluded.POSICION`,
+               (UUID, ID_ARTICULO, NOMBRE, DESCRIPCION, MULTIPLE,
+                MIN_SELECCION, MAX_SELECCION, REQUERIDO, POSICION)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(UUID) DO UPDATE SET
+               ID_ARTICULO = excluded.ID_ARTICULO,
+               NOMBRE = excluded.NOMBRE,
+               DESCRIPCION = excluded.DESCRIPCION,
+               MULTIPLE = excluded.MULTIPLE,
+               MIN_SELECCION = excluded.MIN_SELECCION,
+               MAX_SELECCION = excluded.MAX_SELECCION,
+               REQUERIDO = excluded.REQUERIDO,
+               POSICION = excluded.POSICION`,
             [
               grupoComp.id,
               articulo.id,
@@ -523,21 +531,29 @@ export class Database {
               grupoComp.minSelection,
               grupoComp.maxSelection,
               grupoComp.required ? 1 : 0,
-              grupoComp.position,
+              iGc,
             ],
           );
 
-          vivos.gruposComp.push(grupoComp.id);
-
-          // Insertar complementos
-          for (const complemento of grupoComp.complements || []) {
+          for (const [iComp, complemento] of (grupoComp.complements || []).entries()) {
             vivos.complementos.push(complemento.id);
             await db.runAsync(
-              `INSERT OR REPLACE INTO COMPLEMENTO
-                                (UUID, ID_GRUPO_COMP, NOMBRE, DESCRIPCION, PRECIO,
-                                 URL_IMAGEN, MENU_DIGITAL, REQUERIDO, TIPO_INVENTARIO,
-                                 POSICION, ORIGEN)
-                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              `INSERT INTO COMPLEMENTO
+                 (UUID, ID_GRUPO_COMP, NOMBRE, DESCRIPCION, PRECIO,
+                  URL_IMAGEN, MENU_DIGITAL, REQUERIDO, TIPO_INVENTARIO,
+                  POSICION, ORIGEN)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(UUID) DO UPDATE SET
+                 ID_GRUPO_COMP = excluded.ID_GRUPO_COMP,
+                 NOMBRE = excluded.NOMBRE,
+                 DESCRIPCION = excluded.DESCRIPCION,
+                 PRECIO = excluded.PRECIO,
+                 URL_IMAGEN = excluded.URL_IMAGEN,
+                 MENU_DIGITAL = excluded.MENU_DIGITAL,
+                 REQUERIDO = excluded.REQUERIDO,
+                 TIPO_INVENTARIO = excluded.TIPO_INVENTARIO,
+                 POSICION = excluded.POSICION,
+                 ORIGEN = excluded.ORIGEN`,
               [
                 complemento.id,
                 grupoComp.id,
@@ -548,11 +564,10 @@ export class Database {
                 complemento.flagMenuDigital ? 1 : 0,
                 complemento.required ? 1 : 0,
                 complemento.inventoryType ?? null,
-                complemento.position,
+                iComp,
                 complemento.source ?? null,
               ],
             );
-            complementsCount++;
           }
         }
       }

@@ -93,6 +93,50 @@ export const s = StyleSheet.create({
     inputCantidad: {
         width: normalize(130),
     },
+    // ── Cantidad (+ / −) ────────────────────────────────────
+    stepper: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: normalize(6),
+    },
+    stepperBoton: {
+        width: normalize(36),
+        height: normalize(36),
+        borderRadius: normalize(18),
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: gb.green500,
+    },
+    stepperBotonQuitar: {
+        backgroundColor: gb.gray200,
+    },
+    stepperCantidad: {
+        minWidth: normalize(28),
+        textAlign: "center",
+        fontSize: normalize(16),
+        fontWeight: "800",
+        color: gb.gray800,
+    },
+    complementoSubtotal: {
+        fontSize: normalize(12),
+        color: gb.gray400,
+        marginTop: normalize(2),
+    },
+    footerResumen: {
+        flexDirection: "row",
+        justifyContent: "space-between",
+        marginBottom: normalize(10),
+    },
+    footerResumenTexto: {
+        fontSize: normalize(14),
+        color: gb.gray400,
+        fontWeight: "600",
+    },
+    footerResumenMonto: {
+        fontSize: normalize(14),
+        color: gb.gray800,
+        fontWeight: "800",
+    },
     // ── Footer fijo ─────────────────────────────────────────
     footer: {
 

@@ -390,9 +390,16 @@ const Gastos = () => {
 
     try {
       setSincronizando(true);
-      const { sincronizados } = await integracionGastos.sincronizarGastos();
+      const { sincronizados, descartados = 0 } =
+        await integracionGastos.sincronizarGastos();
       await cargar();
-      if (sincronizados === 0) {
+      if (descartados > 0) {
+        mostrarAviso({
+          type: "warning",
+          title: "Gastos sin subir",
+          message: `${sincronizados} registro(s) sincronizado(s). ${descartados} gasto(s) tienen un concepto que ya no existe o se movió en el panel: edítalos, elige otro concepto y vuelve a sincronizar.`,
+        });
+      } else if (sincronizados === 0) {
         mostrarAviso({
           type: "warning",
           title: "Sin pendientes",

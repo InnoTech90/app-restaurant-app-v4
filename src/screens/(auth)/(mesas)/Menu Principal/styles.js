@@ -221,4 +221,16 @@ export const s = StyleSheet.create({
     fontWeight: "700",
     fontSize: normalize(13),
   },
+  avisoActualizando: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: normalize(8),
+    paddingVertical: normalize(6),
+  },
+  avisoActualizandoTexto: {
+    color: gb.purple550,
+    fontSize: normalize(12),
+    fontWeight: "600",
+  },
 });

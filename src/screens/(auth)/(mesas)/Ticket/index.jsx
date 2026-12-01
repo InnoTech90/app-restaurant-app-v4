@@ -468,6 +468,7 @@ const Ticket = () => {
                   >
                     <Text style={s.ajusteBullet}>↳</Text>
                     <Text style={s.ajusteNombre} numberOfLines={1}>
+                      {Number(comp.CANTIDAD) > 1 ? `${Number(comp.CANTIDAD)}× ` : ""}
                       {nombreComplemento(comp)}
                     </Text>
                     {totalComplemento(comp) > 0 && (

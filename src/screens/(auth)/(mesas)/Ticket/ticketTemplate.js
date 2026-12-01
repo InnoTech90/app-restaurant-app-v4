@@ -150,7 +150,8 @@ const imprimirSeccion = async (punto, renglones, comanda, mesa, esCaja, perfil) 
         // Complementos (notas de preparación)
         for (const comp of renglon.complementos ?? []) {
             const cNombre = comp.complemento?.NOMBRE ?? '---';
-            await BluetoothEscposPrinter.printText(`  + ${cNombre}\n`, {});
+            const cCant = Number(comp.CANTIDAD) > 1 ? `${Number(comp.CANTIDAD)}x ` : '';
+            await BluetoothEscposPrinter.printText(`  + ${cCant}${cNombre}\n`, {});
         }
     }
 

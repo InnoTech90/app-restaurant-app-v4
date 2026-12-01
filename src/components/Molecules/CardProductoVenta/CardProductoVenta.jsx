@@ -19,10 +19,11 @@ const CardProductoVenta = ({
     if (!complementos || complementos.length === 0) return [];
     return Object.values(
       complementos.reduce((acc, item) => {
+        const cant = Number(item.cantidad) > 0 ? Number(item.cantidad) : 1;
         if (!acc[item.id]) {
-          acc[item.id] = { ...item, cantidad: 1 };
+          acc[item.id] = { ...item, cantidad: cant };
         } else {
-          acc[item.id].cantidad += 1;
+          acc[item.id].cantidad += cant;
           acc[item.id].precio += item.precio;
         }
         return acc;

@@ -6,6 +6,7 @@ import { LinearGradient } from "../../../../components/atoms/FondoSolido/FondoSo
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -34,6 +35,10 @@ import { mostrarAviso } from "../../../../utils/avisoModal";
 import { gb } from "../../../globalStyles";
 import Database from "./database";
 import { integracionPantallaDeCarga } from "../../PantallaDeCarga/integracion";
+// Última descarga del menú en esta sesión: evita bajarlo en cada mesa si se
+// acaba de traer (deslizar hacia abajo siempre lo fuerza).
+let ultimaDescargaMenu = 0;
+const AUTO_REFRESCO_MS = 60 * 1000;
 import { verificarConexionInternet } from "../../../../utils/ConeccionAInternet/ConeccionAInternet";
 import { s } from "./styles";
 
@@ -63,7 +68,14 @@ const MenuPrincipal = () => {
   const { id_mesa: idMesa, abrirCliente } = useLocalSearchParams();
 
   useEffect(() => {
-    cargarMenu();
+    // Primero lo local (instantáneo) y luego, con internet, el menú del
+    // servidor en segundo plano para que siempre esté como en "Editar menú".
+    cargarMenu().then(() => {
+      if (Date.now() - ultimaDescargaMenu > AUTO_REFRESCO_MS) {
+        refrescarMenu({ silencioso: true });
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useFocusEffect(
@@ -133,11 +145,16 @@ const MenuPrincipal = () => {
   // Deslizar hacia abajo: baja el menú del servidor (nombres, precios,
   // orden y grupos tal como están en "Editar menú") y lo vuelve a pintar.
   const [refrescandoMenu, setRefrescandoMenu] = useState(false);
-  const refrescarMenu = async () => {
-    if (refrescandoMenu) return;
-    setRefrescandoMenu(true);
+  const [actualizandoFondo, setActualizandoFondo] = useState(false);
+  const refrescoEnCursoRef = useRef(false);
+  const refrescarMenu = async ({ silencioso = false } = {}) => {
+    if (refrescoEnCursoRef.current) return;
+    refrescoEnCursoRef.current = true;
+    if (silencioso) setActualizandoFondo(true);
+    else setRefrescandoMenu(true);
     try {
       if (!(await verificarConexionInternet())) {
+        if (silencioso) return;
         mostrarAviso({
           type: "warning",
           title: "Sin internet",
@@ -146,6 +163,7 @@ const MenuPrincipal = () => {
         return;
       }
       await integracionPantallaDeCarga.menu();
+      ultimaDescargaMenu = Date.now();
       const { grupos: nuevos, articulos: nuevosArt } = await Database.getMenu();
       setGrupos(nuevos);
       setArticulos(nuevosArt);
@@ -154,13 +172,16 @@ const MenuPrincipal = () => {
       }
     } catch (e) {
       console.error("Error actualizando menú:", e);
+      if (silencioso) return;
       mostrarAviso({
         type: "warning",
         title: "No se pudo actualizar",
         message: "No se pudo traer el menú del servidor. Intenta de nuevo.",
       });
     } finally {
+      refrescoEnCursoRef.current = false;
       setRefrescandoMenu(false);
+      setActualizandoFondo(false);
     }
   };
 
@@ -493,6 +514,13 @@ const MenuPrincipal = () => {
         </ScrollView>
       </View>
 
+      {actualizandoFondo && (
+        <View style={s.avisoActualizando}>
+          <ActivityIndicator size="small" color={gb.purple550} />
+          <Text style={s.avisoActualizandoTexto}>Actualizando menú…</Text>
+        </View>
+      )}
+
       {/* Lista de grupos con artículos */}
       {/* FlatList: con menús grandes (miles de artículos) solo se dibujan
           los grupos visibles en pantalla. */}
@@ -508,7 +536,7 @@ const MenuPrincipal = () => {
         refreshControl={
           <RefreshControl
             refreshing={refrescandoMenu}
-            onRefresh={refrescarMenu}
+            onRefresh={() => refrescarMenu()}
             colors={[gb.purple550]}
             tintColor={gb.purple550}
           />
