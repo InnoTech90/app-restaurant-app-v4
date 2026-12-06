@@ -18,7 +18,6 @@ import EstatusSincronizado from "../../../components/atoms/EstatusSincronizado/E
 import ModalWarning from "../../../components/Molecules/ModalWarning/ModalWarning";
 import RecoverButton from "../../../components/atoms/RecoverButton/RecoverButton";
 import {
-  MENSAJE_NO_SE_PUDO_CONECTAR,
   MENSAJE_SIN_INTERNET,
   obtenerMensajeErrorRed,
   verificarConexionInternet,
@@ -48,7 +47,7 @@ const COLUMN_WIDTH =
 const GRADIENTE_PENDIENTE = ["#F5D9A8", "#FFF4E0"];
 
 /* ─── Card de un cliente ───────────────────────────────────────── */
-const ClienteCard = ({ cliente, onPress, onInactivar }) => {
+const ClienteCard = ({ cliente, onPress, onInactivar, onReactivar }) => {
   const iniciales = cliente.NOMBRE
     ? cliente.NOMBRE.split(" ")
         .slice(0, 2)
@@ -111,6 +110,27 @@ const ClienteCard = ({ cliente, onPress, onInactivar }) => {
                   name="person-remove-outline"
                   size={normalize(15)}
                   color="#E5484D"
+                />
+              </Pressable>
+            )}
+            {inactivo && (
+              <Pressable
+                style={({ pressed }) => [
+                  s.cardDeleteBtn,
+                  s.cardReactivarBtn,
+                  pressed && { opacity: 0.75 },
+                ]}
+                onPress={(e) => {
+                  e?.stopPropagation?.();
+                  onReactivar?.(cliente);
+                }}
+                hitSlop={8}
+                accessibilityLabel={`Reactivar a ${cliente.NOMBRE}`}
+              >
+                <Ionicons
+                  name="person-add-outline"
+                  size={normalize(15)}
+                  color={gb.green600}
                 />
               </Pressable>
             )}
@@ -188,8 +208,8 @@ const Clientes = () => {
   const [clientes, setClientes] = useState([]);
   const [refrescando, setRefrescando] = useState(false);
   const [actualizando, setActualizando] = useState(false);
-  const [sincronizando, setSincronizando] = useState(false);
   const [clienteAInactivar, setClienteAInactivar] = useState(null);
+  const [clienteAReactivar, setClienteAReactivar] = useState(null);
 
   const cargar = async () => {
     try {
@@ -247,7 +267,26 @@ const Clientes = () => {
     }
   };
 
+  const confirmarReactivarCliente = async () => {
+    if (!clienteAReactivar?.ID) return;
+    try {
+      await Database.reactivarCliente(clienteAReactivar.ID);
+      setClienteAReactivar(null);
+      await cargar();
+    } catch (e) {
+      console.error("Error al reactivar cliente:", e);
+      mostrarAviso({
+        type: "danger",
+        title: "Error",
+        message: "No se pudo reactivar el cliente.",
+      });
+    }
+  };
+
+  // Un solo botón: sube lo pendiente (nuevos, editados, inactivados) y luego
+  // baja la lista del panel. Si la subida falla no se baja nada.
   const handleActualizar = async () => {
+    if (actualizando) return;
     const hayInternet = await verificarConexionInternet();
     if (!hayInternet) {
       mostrarAviso({
@@ -260,58 +299,30 @@ const Clientes = () => {
 
     try {
       setActualizando(true);
-      await integracionClientes.actualizar();
+      // sincronizar() ya descarga al terminar cuando hubo algo que subir.
+      const { sincronizados } = await integracionClientes.sincronizar();
+      if (sincronizados === 0) await integracionClientes.actualizar();
       await cargar();
-    } catch (e) {
       mostrarAviso({
-        type: "danger",
-        title: "Error",
+        type: "info",
+        title: "Clientes actualizados",
+        message:
+          sincronizados > 0
+            ? `Se subieron ${sincronizados} cambio(s) y se descargaron los clientes del panel.`
+            : "Se descargaron los clientes del panel. No había cambios por subir.",
+      });
+    } catch (e) {
+      await cargar().catch(() => {});
+      mostrarAviso({
+        type: "warning",
+        title: "Actualizar",
         message: obtenerMensajeErrorRed(
           e,
-          "No se pudieron actualizar los clientes.",
+          "No se pudieron actualizar los clientes. Los cambios siguen guardados en la tablet.",
         ),
       });
     } finally {
       setActualizando(false);
-    }
-  };
-
-  const handleSincronizar = async () => {
-    const hayInternet = await verificarConexionInternet();
-    if (!hayInternet) {
-      mostrarAviso({
-        type: "warning",
-        title: "Sin conexión",
-        message: MENSAJE_SIN_INTERNET,
-      });
-      return;
-    }
-
-    try {
-      setSincronizando(true);
-      const { sincronizados } = await integracionClientes.sincronizar();
-      await cargar();
-      if (sincronizados === 0) {
-        mostrarAviso({
-          type: "info",
-          title: "Sin pendientes",
-          message: "No hay clientes por sincronizar.",
-        });
-      } else {
-        mostrarAviso({
-          type: "info",
-          title: "Listo",
-          message: `${sincronizados} cliente(s) sincronizado(s).`,
-        });
-      }
-    } catch (e) {
-      mostrarAviso({
-        type: "warning",
-        title: "Sincronización",
-        message: obtenerMensajeErrorRed(e, MENSAJE_NO_SE_PUDO_CONECTAR),
-      });
-    } finally {
-      setSincronizando(false);
     }
   };
 
@@ -394,6 +405,7 @@ const Clientes = () => {
                 cliente={item}
                 onPress={() => irAEditar(item)}
                 onInactivar={setClienteAInactivar}
+                onReactivar={setClienteAReactivar}
               />
             </View>
           )}
@@ -421,6 +433,17 @@ const Clientes = () => {
         onConfirm={confirmarInactivarCliente}
       />
 
+      <ModalWarning
+        visible={!!clienteAReactivar}
+        type="info"
+        title="Reactivar cliente"
+        message={`¿Reactivar a "${clienteAReactivar?.NOMBRE ?? "este cliente"}"? Volverá a aparecer al asignar clientes y quedará pendiente de sincronizar.`}
+        confirmText="Reactivar"
+        cancelText="Cancelar"
+        onCancel={() => setClienteAReactivar(null)}
+        onConfirm={confirmarReactivarCliente}
+      />
+
       <LinearGradient
         style={s.footer}
         colors={[tema.surface, tema.surface]}
@@ -430,21 +453,11 @@ const Clientes = () => {
         <Button
           style={s.btnSync}
           onPress={handleActualizar}
-          disabled={actualizando || sincronizando}
-        >
-          <Ionicons name="refresh-outline" size={normalize(20)} color="#4F5FE0" />
-          <Text style={s.btnSyncText}>
-            {actualizando ? "Actualizando..." : "Actualizar"}
-          </Text>
-        </Button>
-        <Button
-          style={s.btnSync}
-          onPress={handleSincronizar}
-          disabled={actualizando || sincronizando}
+          disabled={actualizando}
         >
           <Ionicons name="sync-outline" size={normalize(20)} color="#4F5FE0" />
           <Text style={s.btnSyncText}>
-            {sincronizando ? "Sincronizando..." : "Sincronizar"}
+            {actualizando ? "Actualizando..." : "Actualizar"}
           </Text>
         </Button>
       </LinearGradient>

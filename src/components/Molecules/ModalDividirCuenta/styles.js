@@ -8,9 +8,11 @@ export const s = StyleSheet.create({
     overlay: {
         flex: 1,
         backgroundColor: "rgba(0,0,0,0.5)",
-        justifyContent: "center",
+        justifyContent: "flex-end",
     },
     sheet: {
+        flex: 1,
+        width: "100%",
         backgroundColor: gb.gray100,
         borderTopLeftRadius: normalize(16),
         borderTopRightRadius: normalize(16),
@@ -42,6 +44,7 @@ export const s = StyleSheet.create({
     scrollContent: {
         padding: normalize(12),
         gap: normalize(10),
+        paddingBottom: normalize(24),
     },
     // ── Total box ──────────────────────────────────────────────────────────
     totalBox: {

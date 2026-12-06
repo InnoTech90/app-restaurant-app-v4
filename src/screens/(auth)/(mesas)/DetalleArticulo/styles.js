@@ -226,6 +226,22 @@ export const s = StyleSheet.create({
         color: "#FFFFFF",
         letterSpacing: 0.5,
     },
+    obligatorioFila: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: normalize(8),
+        marginBottom: normalize(8),
+    },
+    obligatorioTexto: {
+        flex: 1,
+        fontSize: normalize(13),
+        fontWeight: "600",
+        color: gb.gray800,
+    },
+    obligatorioContador: {
+        fontSize: normalize(13),
+        fontWeight: "800",
+    },
 });
 
   

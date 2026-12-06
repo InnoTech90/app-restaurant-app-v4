@@ -133,6 +133,105 @@ export class Database {
   }
 
   /**
+   * Sucursal + negocio + logo. Lo usan la carga general y la actualización por
+   * `X-Branch-Version` (utils/http/versionSucursal.js) cuando se edita algo en
+   * el panel. Logo: el de la sucursal o, si no tiene, el del negocio (copia local).
+   */
+  static async guardarSucursalYNegocio(db, branch, business) {
+    if (!branch?.id) return;
+    const logoAnterior = (
+      await db.getFirstAsync(`SELECT LOGO FROM SUCURSAL WHERE UUID = ?`, [branch.id]).catch(() => null)
+    )?.LOGO ?? null;
+    const logoLocal = await guardarLogoLocal(
+      branch.logo || business?.logo || null,
+      logoAnterior,
+    );
+
+    await db.runAsync(
+      `INSERT INTO SUCURSAL (UUID, NOMBRE, DESCRIPCION, CODIGO_QR, DIRECCION, LAT, LNG, TELEFONO, WHATSAPP, FACEBOK, INSTAGRAM, TIKTOK, TWITTER, WEBSITE, LOGO)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(UUID) DO UPDATE SET
+         NOMBRE = excluded.NOMBRE,
+         DESCRIPCION = excluded.DESCRIPCION,
+         CODIGO_QR = excluded.CODIGO_QR,
+         DIRECCION = excluded.DIRECCION,
+         LAT = excluded.LAT,
+         LNG = excluded.LNG,
+         TELEFONO = excluded.TELEFONO,
+         WHATSAPP = excluded.WHATSAPP,
+         FACEBOK = excluded.FACEBOK,
+         INSTAGRAM = excluded.INSTAGRAM,
+         TIKTOK = excluded.TIKTOK,
+         TWITTER = excluded.TWITTER,
+         WEBSITE = excluded.WEBSITE,
+         LOGO = excluded.LOGO`,
+      [
+        branch.id,
+        branch.name,
+        branch.description,
+        branch.qrCode,
+        branch.address,
+        branch.location?.latitude ?? null,
+        branch.location?.longitude ?? null,
+        branch.contact?.phoneNumber ?? null,
+        branch.contact?.whatsapp ?? null,
+        branch.socialMedia?.facebook ?? null,
+        branch.socialMedia?.instagram ?? null,
+        branch.socialMedia?.tiktok ?? null,
+        branch.socialMedia?.twitter ?? null,
+        branch.socialMedia?.website ?? null,
+        logoLocal,
+      ],
+    );
+    // Una sola sucursal por dispositivo: quitar filas de sesiones anteriores.
+    await db.runAsync(`DELETE FROM SUCURSAL WHERE UUID <> ?`, [branch.id]);
+
+    if (business?.id) {
+      await db.runAsync(
+        `INSERT INTO NEGOCIO (UUID, NOMBRE_NEGOCIO, RAZON_SOCIAL, RFC, TELEFONO, CODIGO_POSTAL, DIRECCION, LOGO, NOTIFICAR_INVENTARIO, ESTATUS)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(UUID) DO UPDATE SET
+           NOMBRE_NEGOCIO = excluded.NOMBRE_NEGOCIO,
+           RAZON_SOCIAL = excluded.RAZON_SOCIAL,
+           RFC = excluded.RFC,
+           TELEFONO = excluded.TELEFONO,
+           CODIGO_POSTAL = excluded.CODIGO_POSTAL,
+           DIRECCION = excluded.DIRECCION,
+           LOGO = excluded.LOGO,
+           NOTIFICAR_INVENTARIO = excluded.NOTIFICAR_INVENTARIO,
+           ESTATUS = excluded.ESTATUS`,
+        [
+          business.id,
+          business.businessName,
+          business.companyName,
+          business.rfc,
+          business.phoneNumber,
+          business.zipCode,
+          business.address,
+          logoLocal,
+          business.notifyInventory ? 1 : 0,
+          business.status,
+        ],
+      );
+      await db.runAsync(`DELETE FROM NEGOCIO WHERE UUID <> ?`, [business.id]);
+    }
+
+    DeviceEventEmitter.emit(SUCURSAL_INFO_UPDATED_EVENT, {
+      nombre: branch.name ?? null,
+      logo: logoLocal ?? "",
+    });
+  }
+
+  /** Solo sucursal y negocio (cuando cambia `X-Branch-Version`). */
+  static async actualizarSucursalYNegocio(data) {
+    const payload =
+      data?.device || data?.branch ? data : (data?.data ?? data ?? {});
+    return withDb("PantallaDeCarga.actualizarSucursalYNegocio", (db) =>
+      Database.guardarSucursalYNegocio(db, payload.branch, payload.business),
+    );
+  }
+
+  /**
    * Inserta datos generales (dispositivo, sucursal, negocio, plan, etc.)
    * Sin crear tablas - asume que ya existen
    */
@@ -202,71 +301,7 @@ export class Database {
       await AsyncStorage.setItem("branchId", String(branch.id));
     }
 
-    // Logo: guardar copia local (el enlace del servidor caduca).
-    const logoAnterior = (
-      await db.getFirstAsync(`SELECT LOGO FROM SUCURSAL WHERE UUID = ?`, [branch.id]).catch(() => null)
-    )?.LOGO ?? null;
-    const logoLocal = await guardarLogoLocal(branch.logo, logoAnterior);
-
-    // Insertar / actualizar sucursal
-    await db.runAsync(
-      `INSERT INTO SUCURSAL (UUID, NOMBRE, DESCRIPCION, CODIGO_QR, DIRECCION, LAT, LNG, TELEFONO, WHATSAPP, FACEBOK, INSTAGRAM, TIKTOK, TWITTER, WEBSITE, LOGO)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(UUID) DO UPDATE SET
-         NOMBRE = excluded.NOMBRE,
-         DESCRIPCION = excluded.DESCRIPCION,
-         CODIGO_QR = excluded.CODIGO_QR,
-         DIRECCION = excluded.DIRECCION,
-         LAT = excluded.LAT,
-         LNG = excluded.LNG,
-         TELEFONO = excluded.TELEFONO,
-         WHATSAPP = excluded.WHATSAPP,
-         FACEBOK = excluded.FACEBOK,
-         INSTAGRAM = excluded.INSTAGRAM,
-         TIKTOK = excluded.TIKTOK,
-         TWITTER = excluded.TWITTER,
-         WEBSITE = excluded.WEBSITE,
-         LOGO = excluded.LOGO`,
-      [
-        branch.id,
-        branch.name,
-        branch.description,
-        branch.qrCode,
-        branch.address,
-        branch.location?.latitude ?? null,
-        branch.location?.longitude ?? null,
-        branch.contact?.phoneNumber ?? null,
-        branch.contact?.whatsapp ?? null,
-        branch.socialMedia?.facebook ?? null,
-        branch.socialMedia?.instagram ?? null,
-        branch.socialMedia?.tiktok ?? null,
-        branch.socialMedia?.twitter ?? null,
-        branch.socialMedia?.website ?? null,
-        logoLocal,
-      ],
-    );
-
-    DeviceEventEmitter.emit(SUCURSAL_INFO_UPDATED_EVENT, {
-      nombre: branch.name ?? null,
-      logo: logoLocal ?? "",
-    });
-
-    // Insertar negocio
-    await db.runAsync(
-      `INSERT OR IGNORE INTO NEGOCIO (UUID, NOMBRE_NEGOCIO, RAZON_SOCIAL, RFC, TELEFONO, CODIGO_POSTAL, DIRECCION, LOGO, NOTIFICAR_INVENTARIO, ESTATUS) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        business.id,
-        business.businessName,
-        business.companyName,
-        business.rfc,
-        business.phoneNumber,
-        business.zipCode,
-        business.address,
-        business.logo,
-        business.notifyInventory ? 1 : 0,
-        business.status,
-      ],
-    );
+    await Database.guardarSucursalYNegocio(db, branch, business);
 
     // Insertar plan
     await db.runAsync(
@@ -766,8 +801,10 @@ export class Database {
                   WHEN CLIENTES.SINCRONIZADO = 0 THEN 0
                   ELSE 1
                 END,
+                -- Lo del servidor manda (también inactivos desde el panel),
+                -- salvo un cambio local aún sin subir (inactivar/reactivar).
                 ACTIVO = CASE
-                  WHEN CLIENTES.ACTIVO = 0 AND CLIENTES.SINCRONIZADO = 0 THEN 0
+                  WHEN COALESCE(CLIENTES.SINCRONIZADO, 1) = 0 THEN COALESCE(CLIENTES.ACTIVO, 1)
                   ELSE excluded.ACTIVO
                 END
             `,

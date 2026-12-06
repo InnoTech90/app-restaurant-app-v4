@@ -2,6 +2,10 @@ import { DeviceEventEmitter } from "react-native";
 import axios from "axios";
 import { API_BASE_URL } from "../config/api";
 import { deviceApi, getDeviceAuthHeaders } from "./deviceApi";
+import {
+  leerVersionDeRespuesta,
+  revisarVersionSucursal,
+} from "./versionSucursal";
 
 /**
  * Cierre de sesión forzado cuando el dueño desactiva el dispositivo en
@@ -59,10 +63,12 @@ export async function verificarSesionDispositivo() {
   try {
     const headers = await getDeviceAuthHeaders();
     if (!headers["device-key"] || !headers["x-api-key"]) return true;
-    await axios.get(`${API_BASE_URL}/devices/session`, {
+    const response = await axios.get(`${API_BASE_URL}/devices/session`, {
       headers,
       timeout: 8000,
     });
+    // Revisión de cada minuto: también trae cambios de nombre/logo del panel.
+    revisarVersionSucursal(leerVersionDeRespuesta(response));
     return true;
   } catch (error) {
     if (esDispositivoDesactivado(error)) {

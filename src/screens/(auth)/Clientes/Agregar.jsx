@@ -55,7 +55,7 @@ const Agregar = () => {
       });
       sincronizarSiHayInternet(() => integracionClientes.sincronizar(), {
         modulo: "clientes",
-        mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Sincronizar.",
+        mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Actualizar.",
       });
       setGuardando(false);
       router.back();

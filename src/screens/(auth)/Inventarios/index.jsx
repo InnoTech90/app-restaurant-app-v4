@@ -17,7 +17,6 @@ import ModalAjustarInventario from "../../../components/Molecules/ModalAjustarIn
 import NipModal from "../../../components/Molecules/NipModal/NipModal";
 import RecoverButton from "../../../components/atoms/RecoverButton/RecoverButton";
 import {
-  MENSAJE_NO_SE_PUDO_CONECTAR,
   MENSAJE_SIN_INTERNET,
   obtenerMensajeErrorRed,
   verificarConexionInternet,
@@ -48,7 +47,6 @@ const Inventarios = () => {
   const [items, setItems] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [actualizando, setActualizando] = useState(false);
-  const [sincronizando, setSincronizando] = useState(false);
   const [pendientes, setPendientes] = useState(0);
   const [error, setError] = useState(null);
   const [seleccionado, setSeleccionado] = useState(null);
@@ -90,7 +88,11 @@ const Inventarios = () => {
     }, [accesoPermitido]),
   );
 
+  // Un solo botón: sube los ajustes pendientes y, si todo subió, baja el
+  // inventario del panel. Si la subida falla no se baja nada (se perderían
+  // los ajustes locales al sobrescribir el stock).
   const actualizar = async () => {
+    if (actualizando) return;
     const hayInternet = await verificarConexionInternet();
     if (!hayInternet) {
       mostrarAviso({
@@ -101,73 +103,46 @@ const Inventarios = () => {
       return;
     }
 
+    let subidos = 0;
     try {
-      const cantidadPendientes = await cargarPendientes();
-      if (cantidadPendientes > 0) {
-        mostrarAviso({
-          type: "warning",
-          title: "Sincronizaciones pendientes",
-          message:
-            "Sincroniza los movimientos locales antes de actualizar desde el servidor para no perder cambios.",
-        });
-        return;
-      }
-
       setActualizando(true);
       setError(null);
-      await integracionInventarios.actualizar();
-      const data = await InventariosDatabase.getMateriasPrimas();
-      setItems(data);
+      ({ sincronizados: subidos = 0 } = await integracionInventarios.sincronizar());
+    } catch (e) {
+      await cargarPendientes();
+      setItems(await InventariosDatabase.getMateriasPrimas());
+      setActualizando(false);
+      mostrarAviso({
+        type: "warning",
+        title: "Actualizar",
+        message: obtenerMensajeErrorRed(
+          e,
+          "No se pudieron subir los ajustes; siguen guardados en la tablet. No se descargó el inventario para no perderlos.",
+        ),
+      });
+      return;
+    }
+
+    try {
+      if ((await cargarPendientes()) === 0) {
+        await integracionInventarios.actualizar();
+      }
+      setItems(await InventariosDatabase.getMateriasPrimas());
+      await cargarPendientes();
+      mostrarAviso({
+        type: "info",
+        title: "Inventario actualizado",
+        message:
+          subidos > 0
+            ? `Se subieron ${subidos} ajuste(s) y se descargó el inventario del panel.`
+            : "Se descargó el inventario del panel. No había ajustes por subir.",
+      });
     } catch (e) {
       setError(
-        obtenerMensajeErrorRed(e, "No se pudo actualizar el inventario."),
+        obtenerMensajeErrorRed(e, "No se pudo descargar el inventario."),
       );
     } finally {
       setActualizando(false);
-    }
-  };
-
-  const sincronizar = async () => {
-    const hayInternet = await verificarConexionInternet();
-    if (!hayInternet) {
-      mostrarAviso({
-        type: "warning",
-        title: "Sin conexión",
-        message: MENSAJE_SIN_INTERNET,
-      });
-      return;
-    }
-
-    try {
-      setSincronizando(true);
-      setError(null);
-      const { sincronizados } = await integracionInventarios.sincronizar();
-
-      // Refresca la lista local para mostrar los nuevos iconos de sync
-      const data = await InventariosDatabase.getMateriasPrimas();
-      setItems(data);
-      await cargarPendientes();
-      if (sincronizados === 0) {
-        mostrarAviso({
-          type: "info",
-          title: "Sin pendientes",
-          message: "No hay movimientos por sincronizar.",
-        });
-      } else {
-        mostrarAviso({
-          type: "info",
-          title: "Listo",
-          message: `${sincronizados} movimiento(s) sincronizado(s).`,
-        });
-      }
-    } catch (e) {
-      mostrarAviso({
-        type: "warning",
-        title: "Sincronización",
-        message: obtenerMensajeErrorRed(e, MENSAJE_NO_SE_PUDO_CONECTAR),
-      });
-    } finally {
-      setSincronizando(false);
     }
   };
 
@@ -180,7 +155,7 @@ const Inventarios = () => {
     sincronizarSiHayInternet(() => integracionInventarios.sincronizar(), {
       modulo: "inventario",
       mensajeFallo:
-        "El ajuste se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Inventarios con Sincronizar.",
+        "El ajuste se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Inventarios con Actualizar.",
     });
   };
 
@@ -276,41 +251,22 @@ const Inventarios = () => {
         <Pressable
           style={({ pressed }) => [
             s.footerBtn,
-            pendientes > 0 && s.footerBtnDisabled,
             { opacity: pressed ? 0.75 : 1 },
           ]}
           onPress={actualizar}
-          disabled={cargando || actualizando || sincronizando || pendientes > 0}
+          disabled={cargando || actualizando}
         >
           {actualizando ? (
             <ActivityIndicator size="small" color="#4F5FE0" />
           ) : (
-            <Ionicons
-              name="refresh-outline"
-              size={normalize(20)}
-              color="#4F5FE0"
-            />
+            <Ionicons name="sync" size={normalize(20)} color="#4F5FE0" />
           )}
           <Text style={s.footerBtnText}>
             {actualizando
               ? "Actualizando..."
               : pendientes > 0
-                ? `Pendientes (${pendientes})`
+                ? `Actualizar (${pendientes} por subir)`
                 : "Actualizar"}
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={({ pressed }) => [
-            s.footerBtn,
-            { opacity: pressed ? 0.75 : 1 },
-          ]}
-          onPress={sincronizar}
-          disabled={cargando || actualizando || sincronizando}
-        >
-          <Ionicons name="sync" size={normalize(20)} color="#4F5FE0" />
-          <Text style={s.footerBtnText}>
-            {sincronizando ? "Sincronizando..." : "Sincronizar"}
           </Text>
         </Pressable>
       </LinearGradient>

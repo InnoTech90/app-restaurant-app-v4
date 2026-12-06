@@ -2,17 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "../../atoms/FondoSolido/FondoSolido";
 import { useEffect, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { gb } from "../../../screens/globalStyles";
 import { mostrarAviso } from "../../../utils/avisoModal";
-import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
+import { isTablet, normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import Button from "../../atoms/Button/Button";
 import Select from "../../atoms/Select/Select";
 import ModalWarning from "../ModalWarning/ModalWarning";
@@ -157,7 +159,7 @@ const ModalDividirCuenta = ({
   filasGuardadas = [],
   disabled = false,
 }) => {
-  const { height: screenHeight } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
   const yaGuardado = filasGuardadas.length > 0;
 
   const opcionesPago = formatosPago.map((f) => ({
@@ -326,8 +328,14 @@ const ModalDividirCuenta = ({
       transparent
       onRequestClose={onClose}
     >
-      <View style={s.overlay}>
-        <View style={[s.sheet, { height: screenHeight * 0.88 }]}>
+      {/* Ocupa toda la pantalla (antes 88 % de alto y centrado: en tablet
+          quedaba chico). Con el teclado abierto la ventana se encoge y la hoja
+          se ajusta: el contenido hace scroll y los botones quedan visibles. */}
+      <KeyboardAvoidingView
+        style={[s.overlay, { paddingTop: insets.top + normalize(isTablet ? 16 : 8) }]}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <View style={[s.sheet, { paddingBottom: insets.bottom }]}>
           <LinearGradient
             colors={[tema.surface, tema.surface]}
             style={s.header}
@@ -588,7 +596,7 @@ const ModalDividirCuenta = ({
             )}
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
 
     <ModalWarning

@@ -59,7 +59,7 @@ export class integracionVentas {
    */
   static sincronizarVentas = async (
     idsSeleccionados = [],
-    { devolverVentas = true } = {},
+    { devolverVentas = true, soloPagadas = false } = {},
   ) => {
     const headers = await getDeviceAuthHeaders();
 
@@ -76,9 +76,15 @@ export class integracionVentas {
     const idsSet = new Set(
       (idsSeleccionados ?? []).map((id) => Number(id)).filter(Number.isFinite),
     );
+    // soloPagadas: la subida automática nunca manda cancelaciones; esas se
+    // suben solo a mano desde Ventas → Sincronizar.
     const ventasSeleccionadas =
       idsSet.size > 0
-        ? ventasDB.filter((v) => idsSet.has(Number(v.ID)))
+        ? ventasDB.filter(
+            (v) =>
+              idsSet.has(Number(v.ID)) &&
+              (!soloPagadas || Number(v.ESTATUS) === 1),
+          )
         : [];
 
     if (ventasSeleccionadas.length === 0) {

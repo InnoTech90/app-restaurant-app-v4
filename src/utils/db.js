@@ -106,6 +106,7 @@ export async function resetLocalData() {
       "montoRecibido",
       "authData",
       "gerenteSesion",
+      "versionSucursal",
     ]);
 
     console.log("✅ Datos locales eliminados correctamente");

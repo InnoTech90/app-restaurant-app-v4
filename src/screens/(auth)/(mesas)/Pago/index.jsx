@@ -424,6 +424,7 @@ const Pago = () => {
         () =>
           integracionVentas.sincronizarVentas([comandaId], {
             devolverVentas: false,
+            soloPagadas: true,
           }),
         {
           modulo: "ventas",

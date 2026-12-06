@@ -58,6 +58,55 @@ export const s = StyleSheet.create({
         letterSpacing: 0.8,
         marginBottom: normalize(10),
     },
+    seccionPendiente: {
+        borderWidth: 1.5,
+        borderColor: gb.red500,
+    },
+    grupoHeader: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: normalize(8),
+        marginBottom: normalize(8),
+    },
+    grupoNombre: {
+        fontSize: normalize(15),
+        fontWeight: "800",
+        color: gb.gray800,
+    },
+    grupoRegla: {
+        fontSize: normalize(12),
+        color: gb.gray400,
+        marginTop: normalize(2),
+    },
+    grupoContador: {
+        fontSize: normalize(14),
+        fontWeight: "800",
+        color: gb.gray400,
+        minWidth: normalize(40),
+        textAlign: "right",
+    },
+    grupoContadorLleno: {
+        color: gb.green600,
+    },
+    badge: {
+        flexDirection: "row",
+        alignItems: "center",
+        gap: normalize(3),
+        paddingHorizontal: normalize(8),
+        paddingVertical: normalize(3),
+        borderRadius: normalize(10),
+    },
+    badgeObligatorio: {
+        backgroundColor: gb.red500,
+    },
+    badgeCompleto: {
+        backgroundColor: gb.green500,
+    },
+    badgeTexto: {
+        fontSize: normalize(11),
+        fontWeight: "800",
+        color: "#FFFFFF",
+    },
     // ── Fila de complemento ─────────────────────────────────
     complementoRow: {
         flexDirection: "row",
@@ -106,6 +155,9 @@ export const s = StyleSheet.create({
         alignItems: "center",
         justifyContent: "center",
         backgroundColor: gb.green500,
+    },
+    stepperBotonBloqueado: {
+        opacity: 0.35,
     },
     stepperBotonQuitar: {
         backgroundColor: gb.gray200,

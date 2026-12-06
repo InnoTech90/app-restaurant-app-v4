@@ -162,7 +162,7 @@ const AsignarGasto = () => {
       sincronizarSiHayInternet(() => integracionGastos.sincronizarGastos(), {
         modulo: "gastos",
         mensajeFallo:
-          "El gasto se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Gastos con Sincronizar.",
+          "El gasto se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Gastos con Actualizar.",
       });
       router.back();
     } catch (e) {

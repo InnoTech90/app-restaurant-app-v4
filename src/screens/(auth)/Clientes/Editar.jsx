@@ -36,6 +36,7 @@ const Editar = () => {
   const [direccion, setDireccion] = useState(cliente.DIRECCION ?? "");
   const [descripcion, setDescripcion] = useState(cliente.DESCRIPCION ?? "");
   const [notas, setNotas] = useState(cliente.NOTAS ?? "");
+  const [activo, setActivo] = useState(Number(cliente.ACTIVO ?? 1) === 1);
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
   const [openConfirmEliminar, setOpenConfirmEliminar] = useState(false);
@@ -59,10 +60,11 @@ const Editar = () => {
         direccion,
         descripcion,
         notas,
+        activo,
       });
       sincronizarSiHayInternet(() => integracionClientes.sincronizar(), {
         modulo: "clientes",
-        mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Sincronizar.",
+        mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Actualizar.",
       });
       setGuardando(false);
       router.back();
@@ -105,7 +107,7 @@ const Editar = () => {
       <HeaderBar style={s.header}>
         <RecoverButton />
         <Text style={s.headerTitle}>Editar cliente</Text>
-        {Number(cliente.ACTIVO ?? 1) === 1 ? (
+        {activo ? (
           <TouchableOpacity
             style={[s.btnHeaderDelete, eliminando && { opacity: 0.55 }]}
             onPress={() => setOpenConfirmEliminar(true)}
@@ -136,6 +138,30 @@ const Editar = () => {
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
         >
+          {!activo && (
+            <View style={s.inactivoAviso}>
+              <Ionicons name="alert-circle-outline" size={normalize(20)} color="#E5484D" />
+              <Text style={s.inactivoAvisoTexto}>
+                Este cliente está inactivo y no aparece al asignar clientes a una comanda.
+              </Text>
+              <TouchableOpacity
+                style={s.btnReactivar}
+                onPress={() => setActivo(true)}
+                disabled={guardando}
+              >
+                <Ionicons name="person-add-outline" size={normalize(16)} color="#FFFFFF" />
+                <Text style={s.btnReactivarTexto}>Reactivar</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {activo && Number(cliente.ACTIVO ?? 1) === 0 && (
+            <View style={[s.inactivoAviso, s.reactivadoAviso]}>
+              <Ionicons name="checkmark-circle-outline" size={normalize(20)} color={gb.green600} />
+              <Text style={s.inactivoAvisoTexto}>
+                Se reactivará al guardar.
+              </Text>
+            </View>
+          )}
           <Text style={s.sectionLabel}>Información general</Text>
           <Input
             label="Nombre completo *"

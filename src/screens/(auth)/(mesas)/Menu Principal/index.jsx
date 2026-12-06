@@ -331,7 +331,7 @@ const MenuPrincipal = () => {
         );
         sincronizarSiHayInternet(() => integracionClientes.sincronizar(), {
           modulo: "clientes",
-          mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Sincronizar.",
+          mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Actualizar.",
         });
         const lista = await Database.getClientes();
         setClientes(lista ?? []);
@@ -361,7 +361,7 @@ const MenuPrincipal = () => {
           // sincronización encuentre la comanda ya apuntando a este cliente.
           sincronizarSiHayInternet(() => integracionClientes.sincronizar(), {
             modulo: "clientes",
-            mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Sincronizar.",
+            mensajeFallo: "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Actualizar.",
           });
           setModalCliente(false);
           setVistaCliente("lista");

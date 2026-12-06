@@ -18,6 +18,15 @@ import RecoverButton from "../../../../components/atoms/RecoverButton/RecoverBut
 import NipModal from "../../../../components/Molecules/NipModal/NipModal";
 import { normalize } from "../../../../utils/funcionesMaquetado/responsiveWH";
 import { useEdicionTicket } from "../../../../utils/useEdicionTicket";
+import { mostrarAviso } from "../../../../utils/avisoModal";
+import {
+  cantidadesDeLista,
+  describirRegla,
+  mensajeFaltantes,
+  reglaGrupo,
+  totalGrupo,
+  validarComplementos,
+} from "../../../../utils/reglasComplementos";
 import { gb } from "../../../globalStyles";
 import { ComplementosStore } from "../complementosStore";
 import { Database } from "./database";
@@ -262,6 +271,23 @@ const DetalleArticulo = () => {
 
   const total = totalBruto - descuento + costoComplementos;
 
+  // Grupos obligatorios (o con mínimo) que aún no se completan.
+  const cantidadesComp = useMemo(
+    () => cantidadesDeLista(complementosSeleccionados),
+    [complementosSeleccionados],
+  );
+  const faltantes = useMemo(
+    () => validarComplementos(gruposComplementos, cantidadesComp),
+    [gruposComplementos, cantidadesComp],
+  );
+  const gruposObligatorios = useMemo(
+    () =>
+      (gruposComplementos ?? []).filter(
+        (g) => reglaGrupo(g).requerido && (g.complementos ?? []).length > 0,
+      ),
+    [gruposComplementos],
+  );
+
   const abrirComplementos = async () => {
     const navegar = async () => {
       const id = String(
@@ -325,6 +351,17 @@ const DetalleArticulo = () => {
 
   const handleGuardar = async () => {
     if (guardando || !articulo) return;
+    if (faltantes.length > 0) {
+      mostrarAviso({
+        type: "warning",
+        title: "Faltan complementos",
+        message: `Antes de agregar el artículo completa:
+${mensajeFaltantes(faltantes)}`,
+        confirmText: "Elegir complementos",
+        onConfirm: () => abrirComplementos(),
+      });
+      return;
+    }
 
     const guardar = async () => {
       setGuardando(true);
@@ -429,6 +466,26 @@ const DetalleArticulo = () => {
         {mostrarComplementos && (
           <View style={s.seccion}>
             <Text style={s.seccionTitulo}>Complementos</Text>
+            {gruposObligatorios.map((g) => {
+              const necesarios = reglaGrupo(g).necesarios;
+              const llevas = totalGrupo(g, cantidadesComp);
+              const listo = llevas >= necesarios;
+              return (
+                <View key={`obl-${g.UUID ?? g.ID}`} style={s.obligatorioFila}>
+                  <Ionicons
+                    name={listo ? "checkmark-circle" : "alert-circle"}
+                    size={normalize(18)}
+                    color={listo ? gb.green500 : gb.red500}
+                  />
+                  <Text style={s.obligatorioTexto} numberOfLines={1}>
+                    {g.NOMBRE} · {describirRegla(g)}
+                  </Text>
+                  <Text style={[s.obligatorioContador, { color: listo ? gb.green600 : gb.red500 }]}>
+                    {llevas}/{necesarios}
+                  </Text>
+                </View>
+              );
+            })}
             <Pressable style={s.botonComplementos} onPress={abrirComplementos}>
               <Ionicons
                 name="add-circle-outline"
@@ -543,7 +600,11 @@ const DetalleArticulo = () => {
 
       <View style={s.footer}>
         <Button
-          gradient={guardando ? [gb.gray300, gb.gray400] : gb.gradient_blue}
+          gradient={
+            guardando || faltantes.length > 0
+              ? [gb.gray300, gb.gray400]
+              : gb.gradient_blue
+          }
           onPress={handleGuardar}
           styleContainer={s.botonAgregar}
           disabled={guardando}
@@ -551,6 +612,8 @@ const DetalleArticulo = () => {
           <Text style={s.botonAgregarTexto}>
             {guardando
               ? "Guardando..."
+              : faltantes.length > 0
+                ? "Faltan complementos obligatorios"
               : esEdicion
                 ? `Guardar cambios · $${total.toFixed(2)}`
                 : `Agregar al pedido · $${total.toFixed(2)}`}

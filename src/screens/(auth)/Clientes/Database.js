@@ -9,10 +9,8 @@ export class Database {
         `
         SELECT * FROM CLIENTES
         WHERE SUCURSAL = ?
-          AND (
-            COALESCE(ACTIVO, 1) = 1
-            OR (COALESCE(ACTIVO, 1) = 0 AND COALESCE(SINCRONIZADO, 1) = 0)
-          )
+        -- Los inactivos también se listan (al final) para poder reactivarlos;
+        -- antes, al sincronizarse, desaparecían como si se hubieran borrado.
         ORDER BY COALESCE(ACTIVO, 1) DESC, NOMBRE ASC
         `,
         [qrData],
@@ -54,6 +52,8 @@ export class Database {
       whatsapp: cliente.whatsapp ?? null,
       notas: cliente.notas ?? null,
       descripcion: cliente.descripcion ?? null,
+      // null = no cambia el estado; true/false = activo/inactivo.
+      activo: cliente.activo == null ? null : cliente.activo ? 1 : 0,
     };
 
     return withDb("Clientes.updateCliente", (db) =>
@@ -69,6 +69,7 @@ export class Database {
           WHATSAPP = ?,
           NOTAS = ?,
           DESCRIPCION = ?,
+          ACTIVO = COALESCE(?, ACTIVO),
           SINCRONIZADO = 0
         WHERE ID = ?
       `,
@@ -81,6 +82,7 @@ export class Database {
           data.whatsapp,
           data.notas,
           data.descripcion,
+          data.activo,
           id,
         ],
       ),
@@ -173,6 +175,16 @@ export class Database {
   static async eliminarClientesSinUUID() {
     return withDb("Clientes.eliminarClientesSinUUID", (db) =>
       db.runAsync(`DELETE FROM CLIENTES WHERE UUID IS NULL`),
+    );
+  }
+
+  static async reactivarCliente(id) {
+    if (id == null) return;
+    return withDb("Clientes.reactivarCliente", (db) =>
+      db.runAsync(
+        `UPDATE CLIENTES SET ACTIVO = 1, SINCRONIZADO = 0 WHERE ID = ?`,
+        [id],
+      ),
     );
   }
 

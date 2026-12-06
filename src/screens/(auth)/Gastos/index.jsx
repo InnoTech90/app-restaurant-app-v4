@@ -18,7 +18,6 @@ import EstatusSincronizado from "../../../components/atoms/EstatusSincronizado/E
 import NipModal from "../../../components/Molecules/NipModal/NipModal";
 import RecoverButton from "../../../components/atoms/RecoverButton/RecoverButton";
 import {
-  MENSAJE_NO_SE_PUDO_CONECTAR,
   MENSAJE_SIN_INTERNET,
   obtenerMensajeErrorRed,
   verificarConexionInternet,
@@ -244,7 +243,6 @@ const Gastos = () => {
   const [categorias, setCategorias] = useState([]);
   const [actualizando, setActualizando] = useState(false);
   const actualizandoRef = useRef(false);
-  const [sincronizando, setSincronizando] = useState(false);
   const [catsExpandidas, setCatsExpandidas] = useState({});
   const [conceptosExpandidos, setConceptosExpandidos] = useState({});
 
@@ -343,6 +341,8 @@ const Gastos = () => {
     }
   };
 
+  // Un solo botón: sube los gastos pendientes y luego baja el catálogo
+  // (grupos y conceptos) del panel. También lo usa deslizar hacia abajo.
   const actualizarCatalogo = async () => {
     if (actualizandoRef.current) return;
 
@@ -359,67 +359,40 @@ const Gastos = () => {
     try {
       actualizandoRef.current = true;
       setActualizando(true);
-      await integracionGastos.actualizarCatalogo();
-      await cargar();
-    } catch (e) {
-      console.error("Error al actualizar el catálogo de gastos:", e);
-      mostrarAviso({
-        type: "danger",
-        title: "Error",
-        message: obtenerMensajeErrorRed(
-          e,
-          "No se pudo actualizar el catálogo de gastos.",
-        ),
-      });
-    } finally {
-      actualizandoRef.current = false;
-      setActualizando(false);
-    }
-  };
-
-  const sincronizarGastos = async () => {
-    const hayInternet = await verificarConexionInternet();
-    if (!hayInternet) {
-      mostrarAviso({
-        type: "warning",
-        title: "Sin conexión",
-        message: MENSAJE_SIN_INTERNET,
-      });
-      return;
-    }
-
-    try {
-      setSincronizando(true);
-      const { sincronizados, descartados = 0 } =
+      const { sincronizados = 0, descartados = 0 } =
         await integracionGastos.sincronizarGastos();
+      await integracionGastos.actualizarCatalogo();
       await cargar();
       if (descartados > 0) {
         mostrarAviso({
           type: "warning",
           title: "Gastos sin subir",
-          message: `${sincronizados} registro(s) sincronizado(s). ${descartados} gasto(s) tienen un concepto que ya no existe o se movió en el panel: edítalos, elige otro concepto y vuelve a sincronizar.`,
-        });
-      } else if (sincronizados === 0) {
-        mostrarAviso({
-          type: "warning",
-          title: "Sin pendientes",
-          message: "No hay gastos por sincronizar.",
+          message: `${sincronizados} gasto(s) subido(s) y catálogo actualizado. ${descartados} gasto(s) tienen un concepto que ya no existe o se movió en el panel: edítalos, elige otro concepto y vuelve a actualizar.`,
         });
       } else {
         mostrarAviso({
           type: "info",
-          title: "Listo",
-          message: `${sincronizados} registro(s) sincronizado(s).`,
+          title: "Gastos actualizados",
+          message:
+            sincronizados > 0
+              ? `Se subieron ${sincronizados} gasto(s) y se descargó el catálogo del panel.`
+              : "Se descargó el catálogo del panel. No había gastos por subir.",
         });
       }
     } catch (e) {
+      console.error("Error al actualizar gastos:", e);
+      await cargar().catch(() => {});
       mostrarAviso({
         type: "warning",
-        title: "Sincronización",
-        message: obtenerMensajeErrorRed(e, MENSAJE_NO_SE_PUDO_CONECTAR),
+        title: "Actualizar",
+        message: obtenerMensajeErrorRed(
+          e,
+          "No se pudieron actualizar los gastos. Los pendientes siguen guardados en la tablet.",
+        ),
       });
     } finally {
-      setSincronizando(false);
+      actualizandoRef.current = false;
+      setActualizando(false);
     }
   };
 
@@ -515,21 +488,11 @@ const Gastos = () => {
         <Button
           style={s.btnSync}
           onPress={actualizarCatalogo}
-          disabled={actualizando || sincronizando}
-        >
-          <Ionicons name="refresh-outline" size={normalize(20)} color="#4F5FE0" />
-          <Text style={s.btnSyncText}>
-            {actualizando ? "..." : "Actualizar"}
-          </Text>
-        </Button>
-        <Button
-          style={s.btnSync}
-          onPress={sincronizarGastos}
-          disabled={actualizando || sincronizando}
+          disabled={actualizando}
         >
           <Ionicons name="sync-outline" size={normalize(20)} color="#4F5FE0" />
           <Text style={s.btnSyncText}>
-            {sincronizando ? "..." : "Sincronizar"}
+            {actualizando ? "Actualizando..." : "Actualizar"}
           </Text>
         </Button>
       </LinearGradient>

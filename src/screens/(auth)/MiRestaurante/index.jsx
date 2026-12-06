@@ -4,7 +4,9 @@ import HeaderBar from "../../../components/atoms/HeaderBar/HeaderBar";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "../../../components/atoms/FondoSolido/FondoSolido";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { DeviceEventEmitter, ScrollView, Text, View } from "react-native";
+import { logoUsable } from "../../../utils/logoSucursal";
+import { SUCURSAL_INFO_UPDATED_EVENT } from "../PantallaDeCarga/database";
 import { SafeAreaView } from "react-native-safe-area-context";
 import RecoverButton from "../../../components/atoms/RecoverButton/RecoverButton";
 import Card from "../../../components/Molecules/Card/Card";
@@ -16,9 +18,20 @@ import { s } from "./styles";
 import { color as tema } from "../../../utils/theme";
 const MiRestaurante = () => {
   const [data, setData] = useState();
+  const [logoFallo, setLogoFallo] = useState(false);
   useEffect(() => {
     getData();
+    // Si se edita el logo/nombre en el panel, se refresca al llegar el cambio.
+    const sub = DeviceEventEmitter.addListener(SUCURSAL_INFO_UPDATED_EVENT, () => {
+      setLogoFallo(false);
+      getData();
+    });
+    return () => sub.remove();
   }, []);
+  // Logo del negocio/sucursal (copia local); el de App Restaurant solo si no hay.
+  const logoNegocio = logoFallo
+    ? ""
+    : logoUsable(data?.sucursal?.[0]?.LOGO) || logoUsable(data?.negocio?.[0]?.LOGO);
   const getData = async () => {
     try {
       const data = await Database.getGeneralData();
@@ -46,12 +59,23 @@ const MiRestaurante = () => {
         }}
       >
         <View style={s.logoContainer}>
-          <Image
-            source={require(`../../../assets/img/logo_app_rest_blanco.png`)}
-            style={s.img}
-            contentFit="contain"
-            tintColor={esOscuro ? "#FFFFFF" : undefined}
-          />
+          {logoNegocio ? (
+            <Image
+              key={logoNegocio}
+              source={{ uri: logoNegocio }}
+              style={s.img}
+              contentFit="contain"
+              cachePolicy="none"
+              onError={() => setLogoFallo(true)}
+            />
+          ) : (
+            <Image
+              source={require(`../../../assets/img/logo_app_rest_blanco.png`)}
+              style={s.img}
+              contentFit="contain"
+              tintColor={esOscuro ? "#FFFFFF" : undefined}
+            />
+          )}
         </View>
         <Card
           title="Informacion del negocio"
