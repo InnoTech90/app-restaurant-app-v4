@@ -7,13 +7,38 @@
 //
 // Solo usa JavaScript puro (sin React ni librerías) para poder correr en ambos lados.
 
-/** Columnas de texto que caben en cada ancho de papel. */
-export const COLUMNAS_POR_PAPEL = { 58: 32, 80: 48 };
+// Las impresoras térmicas miden en puntos (8 por milímetro).
+const PUNTOS_POR_PAPEL = { 58: 384, 80: 576 };
+
+// Tamaño elegido en la tablet → letra de la impresora, en puntos.
+const LETRAS = {
+    pequena: { fuente: 1, anchoLetra: 9, altoLetra: 17, interlineado: 23, altoMinimo: 1 },
+    mediana: { fuente: 0, anchoLetra: 12, altoLetra: 24, interlineado: 31, altoMinimo: 1 },
+    grande: { fuente: 0, anchoLetra: 12, altoLetra: 24, interlineado: 31, altoMinimo: 2 },
+};
+
+/** Medidas del papel y la letra. `columnas` = letras normales que caben en un renglón. */
+export const crearFormato = ({ papel = 58, letra = 'mediana' } = {}) => {
+    const puntos = PUNTOS_POR_PAPEL[papel] ?? PUNTOS_POR_PAPEL[58];
+    const medidas = LETRAS[letra] ?? LETRAS.mediana;
+    return { ...medidas, puntos, columnas: Math.floor(puntos / medidas.anchoLetra) };
+};
+
+/** Grosor en puntos de cada raya y el aire que lleva arriba y abajo. */
+export const RAYAS = {
+    fina: { grosor: 2, aire: 8 },
+    gruesa: { grosor: 5, aire: 10 },
+    puntos: { grosor: 2, aire: 6 },
+};
+
+/** Espacio máximo del logo en puntos. */
+export const LOGO_MAXIMO = { ancho: 260, alto: 150 };
 
 export const MENSAJE_DESPEDIDA = '¡Gracias por su preferencia!';
 
 /** Datos que el dueño puede mostrar u ocultar desde el panel (Sucursal → Ticket). */
 export const OPCIONES_TICKET = [
+    { id: 'showLogo', texto: 'Logo', inicial: true },
     { id: 'showBranchName', texto: 'Nombre de la sucursal', inicial: true },
     { id: 'showCompanyName', texto: 'Razón social', inicial: false },
     { id: 'showRfc', texto: 'RFC', inicial: false },
@@ -37,7 +62,8 @@ export const normalizarOpcionesTicket = (guardadas) =>
         ]),
     );
 
-export const dinero = (valor) => `$${(Number(valor) || 0).toFixed(2)}`;
+export const dinero = (valor) =>
+    `$${(Number(valor) || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 export const limpiar = (valor) =>
     String(valor ?? '')
@@ -57,13 +83,19 @@ export const limpiar = (valor) =>
  * Devuelve las líneas del ticket de la cuenta. Tipos de línea (`kind`):
  *   center | left   → { text }
  *   pair            → { left, right }  (concepto a la izquierda, monto a la derecha)
- *   sep | space     → raya | renglón vacío
- * Opcionales: `size: 'lg'` (letra alta), `bold`, `indent` (sangría en columnas).
+ *   sep             → raya; `estilo`: 'fina' (normal), 'gruesa' o 'puntos'
+ *   space           → aire; `puntos` de alto
+ *   logo            → logo de la sucursal
+ * Opcionales de texto:
+ *   size: 'lg' letra alta · 'xl' alta y ancha (si no cabe, baja sola a 'lg')
+ *   bold · invert (letra blanca en franja negra)
+ *   indent (sangría en letras) · marca (texto dentro de la sangría, p. ej. la cantidad)
  */
 export const construirLineasCuenta = ({
     negocio = {},
     sucursal = {},
     comanda = {},
+    logo,
     mesa,
     cliente,
     articulos = [],
@@ -76,59 +108,75 @@ export const construirLineasCuenta = ({
 }) => {
     const ver = normalizarOpcionesTicket(opciones);
     const lineas = [];
-    const raya = () => {
-        if (lineas.length && lineas[lineas.length - 1].kind !== 'sep') lineas.push({ kind: 'sep' });
-    };
+    const raya = (estilo = 'fina') => lineas.push({ kind: 'sep', estilo });
+    const aire = (puntos) => lineas.push({ kind: 'space', puntos });
     const centro = (valor, extra) => {
         if (limpiar(valor)) lineas.push({ kind: 'center', text: valor, ...extra });
     };
     const izquierda = (valor, extra) => {
         if (limpiar(valor)) lineas.push({ kind: 'left', text: valor, ...extra });
     };
-    const monto = (concepto, valor, extra) =>
-        lineas.push({ kind: 'pair', left: concepto, right: dinero(valor), ...extra });
+    const par = (left, right, extra) => lineas.push({ kind: 'pair', left, right, ...extra });
+    const monto = (concepto, valor, extra) => par(concepto, dinero(valor), extra);
 
     // Encabezado
-    centro(negocio?.nombre, { size: 'lg', bold: true });
-    if (ver.showBranchName) centro(sucursal?.nombre);
+    if (ver.showLogo && logo) {
+        lineas.push({ kind: 'logo' });
+        aire(10);
+    }
+    centro(negocio?.nombre, { size: 'xl', bold: true });
+    aire(6);
+    if (ver.showBranchName) centro(sucursal?.nombre, { bold: true });
     if (ver.showCompanyName) centro(negocio?.razonSocial);
-    if (ver.showRfc && limpiar(negocio?.rfc)) centro(`RFC: ${negocio.rfc}`);
+    if (ver.showRfc && limpiar(negocio?.rfc)) centro(`RFC ${limpiar(negocio.rfc)}`);
     if (ver.showAddress) centro(sucursal?.direccion);
-    if (ver.showPhone && limpiar(sucursal?.telefono)) centro(`Tel: ${sucursal.telefono}`);
-    if (ver.showWhatsapp && limpiar(sucursal?.whatsapp)) centro(`WhatsApp: ${sucursal.whatsapp}`);
-    raya();
+    if (ver.showPhone && limpiar(sucursal?.telefono)) centro(`Tel. ${limpiar(sucursal.telefono)}`);
+    if (ver.showWhatsapp && limpiar(sucursal?.whatsapp)) centro(`WhatsApp ${limpiar(sucursal.whatsapp)}`);
+    raya('gruesa');
 
     // Datos de la comanda
-    const dividida = pagoDividido.length > 0;
-    if (ver.showFolio) izquierda(`Folio: #${comanda?.folio ?? '-'}`);
-    izquierda(`Mesa: ${limpiar(mesa) || '-'}`);
-    if (ver.showPaymentMethod) {
-        izquierda(`Forma de pago: ${dividida ? 'Dividido' : limpiar(metodoPago) || '-'}`);
-    }
-    izquierda(`Fecha: ${limpiar(comanda?.fecha) || '-'}`);
+    const textoMesa = `Mesa ${limpiar(mesa) || '-'}`;
+    if (ver.showFolio) par(textoMesa, `Folio ${comanda?.folio ?? '-'}`, { size: 'lg', bold: true });
+    else izquierda(textoMesa, { size: 'lg', bold: true });
+    izquierda(comanda?.fecha);
     raya();
 
     // Artículos: [{ cantidad, nombre, importe, complementos: [{ cantidad, nombre, importe }] }]
-    for (const articulo of articulos) {
-        monto(`${articulo.cantidad} ${articulo.nombre}`, articulo.importe);
+    const sangria = Math.max(2, ...articulos.map((a) => String(a.cantidad).length)) + 1;
+    articulos.forEach((articulo, i) => {
+        if (i > 0) aire(8);
+        monto(articulo.nombre, articulo.importe, {
+            marca: String(articulo.cantidad),
+            indent: sangria,
+            bold: true,
+        });
         for (const extra of articulo.complementos ?? []) {
-            const nombre = `+ ${extra.cantidad > 1 ? `${extra.cantidad}x ` : ''}${extra.nombre}`;
-            if (extra.importe > 0) monto(nombre, extra.importe, { indent: 2 });
-            else izquierda(nombre, { indent: 2 });
+            const nombre = `${extra.cantidad > 1 ? `${extra.cantidad}x ` : ''}${extra.nombre}`;
+            const estilo = { marca: `${' '.repeat(sangria)}+`, indent: sangria + 2 };
+            if (extra.importe > 0) monto(nombre, extra.importe, estilo);
+            else izquierda(nombre, estilo);
         }
-    }
+    });
     raya();
 
     // Totales (los que están en cero no se imprimen)
+    if (ver.showItemCount) {
+        par('Artículos', String(articulos.reduce((suma, a) => suma + (Number(a.cantidad) || 0), 0)));
+    }
     monto('Subtotal', totales.subtotal);
     if (totales.impuestos > 0) monto('Impuestos', totales.impuestos);
-    if (totales.descuento > 0) {
-        lineas.push({ kind: 'pair', left: 'Descuento', right: `-${dinero(totales.descuento)}` });
-    }
+    if (totales.descuento > 0) par('Descuento', `-${dinero(totales.descuento)}`);
     if (totales.propina > 0) monto('Propina', totales.propina);
     if (totales.costoEnvio > 0) monto('Envío', totales.costoEnvio);
-    raya();
-    monto('TOTAL', totales.total, { size: 'lg', bold: true });
+    aire(10);
+    monto('TOTAL', totales.total, { size: 'xl', bold: true, invert: true });
+    aire(10);
+
+    // Pago
+    const dividida = pagoDividido.length > 0;
+    if (ver.showPaymentMethod) {
+        par('Forma de pago', dividida ? 'Dividido' : limpiar(metodoPago) || '-');
+    }
     if (dividida) {
         pagoDividido.forEach((pago, i) => {
             const metodo = formatosPago.find((f) => String(f.ID ?? f.value) === String(pago.FORMA_PAGO));
@@ -136,33 +184,31 @@ export const construirLineasCuenta = ({
         });
     } else if (totales.cambio > 0) {
         monto('Recibido', totales.montoRecibido);
-        monto('Cambio', totales.cambio);
-    }
-
-    if (ver.showItemCount) {
-        raya();
-        const piezas = articulos.reduce((suma, a) => suma + (Number(a.cantidad) || 0), 0);
-        centro(`Total de artículos: ${piezas}`);
+        monto('Cambio', totales.cambio, { bold: true });
     }
 
     if (ver.showCustomer && cliente) {
-        const datos = [cliente.nombre && `Cliente: ${cliente.nombre}`, cliente.direccion, cliente.telefono, cliente.referencia];
-        if (datos.some((d) => limpiar(d))) {
-            raya();
+        const datos = [cliente.direccion, cliente.telefono && `Tel. ${limpiar(cliente.telefono)}`, cliente.referencia];
+        if ([cliente.nombre, ...datos].some((d) => limpiar(d))) {
+            raya('puntos');
+            izquierda(cliente.nombre, { bold: true });
             datos.forEach((dato) => izquierda(dato));
         }
     }
 
     if (ver.showNote && limpiar(comanda?.nota)) {
-        raya();
+        raya('puntos');
         izquierda(`Nota: ${comanda.nota}`);
     }
 
     // Despedida: respeta los saltos de línea que escribió el dueño
-    raya();
+    raya('gruesa');
     const despedida = limpiar(mensaje) ? String(mensaje) : MENSAJE_DESPEDIDA;
     despedida.split(/\r?\n/).forEach((parte) => centro(parte, { bold: true }));
-    if (ver.showWebsite) centro('apprestaurants.com');
+    if (ver.showWebsite) {
+        aire(8);
+        centro('apprestaurants.com');
+    }
 
     return lineas;
 };
@@ -190,38 +236,96 @@ export const partir = (valor, ancho) => {
     return renglones;
 };
 
+// Letra ancha solo si el texto cabe bien; si no, se queda solo alta.
+const cabeAncha = (linea, columnas) => {
+    const mitad = Math.floor(columnas / 2) - (linea.invert ? 2 : 0);
+    if (linea.kind === 'pair') {
+        return limpiar(linea.left).length + 1 + limpiar(linea.right).length <= mitad;
+    }
+    const palabras = limpiar(linea.text).split(' ');
+    return palabras.every((p) => p.length <= mitad) && partir(linea.text, mitad).length <= 2;
+};
+
 /**
- * Convierte líneas en renglones de EXACTAMENTE `columnas` caracteres:
- * [{ texto, grande, negrita }]. La impresora y las vistas previas pintan
- * estos renglones tal cual, por eso coinciden.
+ * Convierte líneas en lo que se pinta en el papel, de arriba a abajo:
+ *   { tipo: 'texto', texto, ancho: 1|2, alto: 1|2, negrita, invertido }
+ *       `texto` mide EXACTAMENTE columnas / ancho letras
+ *   { tipo: 'raya', estilo } · { tipo: 'espacio', puntos } · { tipo: 'logo' }
+ * La impresora y las vistas previas pintan esta misma lista, por eso coinciden.
  */
-export const acomodarEnPapel = (lineas, columnas = COLUMNAS_POR_PAPEL[58]) => {
+export const acomodarEnPapel = (lineas, formato = crearFormato()) => {
     const renglones = [];
     for (const linea of lineas) {
+        if (linea.kind === 'logo') {
+            renglones.push({ tipo: 'logo' });
+            continue;
+        }
+        if (linea.kind === 'sep') {
+            renglones.push({ tipo: 'raya', estilo: linea.estilo ?? 'fina' });
+            continue;
+        }
+        if (linea.kind === 'space') {
+            renglones.push({ tipo: 'espacio', puntos: linea.puntos ?? 12 });
+            continue;
+        }
+
+        const ancho = linea.size === 'xl' && cabeAncha(linea, formato.columnas) ? 2 : 1;
+        const alto = Math.max(linea.size ? 2 : 1, formato.altoMinimo);
+        const letras = Math.floor(formato.columnas / ancho);
+        const margen = linea.invert ? 1 : 0; // aire a los lados dentro de la franja negra
+        const util = letras - margen * 2;
         const agregar = (texto) =>
             renglones.push({
-                texto: texto.padEnd(columnas).slice(0, columnas),
-                grande: linea.size === 'lg',
+                tipo: 'texto',
+                texto: (' '.repeat(margen) + texto).padEnd(letras).slice(0, letras),
+                ancho,
+                alto,
                 negrita: !!linea.bold,
+                invertido: !!linea.invert,
             });
-        const sangria = ' '.repeat(linea.indent ?? 0);
 
-        if (linea.kind === 'sep') agregar('-'.repeat(columnas));
-        else if (linea.kind === 'space') agregar('');
-        else if (linea.kind === 'center') {
-            for (const parte of partir(linea.text, columnas)) {
-                agregar(' '.repeat(Math.floor((columnas - parte.length) / 2)) + parte);
+        if (linea.kind === 'center') {
+            for (const parte of partir(linea.text, util)) {
+                agregar(' '.repeat(Math.floor((util - parte.length) / 2)) + parte);
             }
-        } else if (linea.kind === 'pair') {
+            continue;
+        }
+
+        // La marca solo va en el primer renglón; los demás quedan alineados con el texto.
+        const sangria = linea.indent ?? 0;
+        const inicio = (i) => (i === 0 ? (linea.marca ?? '') : '').padEnd(sangria);
+
+        if (linea.kind === 'pair') {
             const derecha = limpiar(linea.right);
-            const ancho = columnas - derecha.length - 1 - sangria.length;
-            partir(linea.left, ancho).forEach((parte, i) => {
-                const izquierda = sangria + parte;
-                agregar(i === 0 ? izquierda.padEnd(columnas - derecha.length) + derecha : izquierda);
+            const libre = util - sangria - derecha.length - 1;
+            if (libre < Math.min(8, limpiar(linea.left).length)) {
+                // No caben juntos: el concepto arriba y el dato abajo a la derecha
+                partir(linea.left, util - sangria).forEach((p, i) => agregar(inicio(i) + p));
+                partir(derecha, util).forEach((p) => agregar(p.padStart(util)));
+                continue;
+            }
+            const partes = partir(linea.left, libre);
+            (partes.length ? partes : ['']).forEach((parte, i) => {
+                const izquierda = inicio(i) + parte;
+                agregar(i === 0 ? izquierda.padEnd(util - derecha.length) + derecha : izquierda);
             });
         } else {
-            for (const parte of partir(linea.text, columnas - sangria.length)) agregar(sangria + parte);
+            partir(linea.text, util - sangria).forEach((p, i) => agregar(inicio(i) + p));
         }
     }
     return renglones;
 };
+
+/** Alto en puntos que ocupa un renglón de texto. */
+export const altoDeTexto = (renglon, formato) =>
+    Math.max(formato.interlineado, formato.altoLetra * renglon.alto);
+
+/**
+ * Cómo dibujar un renglón de texto en una vista previa. `escala` = pixeles por
+ * punto. Las letras monoespaciadas miden 0.6 de ancho por cada 1 de tamaño.
+ */
+export const estiloDeTexto = (renglon, formato, escala) => ({
+    alto: altoDeTexto(renglon, formato) * escala,
+    tamanoLetra: (formato.anchoLetra * renglon.ancho * escala) / 0.602,
+    estirar: (renglon.alto / renglon.ancho) * 1.12,
+});

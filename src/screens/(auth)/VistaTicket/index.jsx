@@ -96,7 +96,7 @@ const VistaTicket = () => {
           </Pressable>
         ))}
       </View>
-      <TicketPreview lineas={lineas} columnas={config.columnas} />
+      <TicketPreview lineas={lineas} formato={config.formato} logo={config.contenido.logo} />
       {vista === "cuenta" && (
         <View style={{ flexDirection: "row" }}>
           <Pressable

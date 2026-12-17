@@ -30,7 +30,7 @@ const CONFIGURACIONES_DEFAULTS = {
   abiertoPedidos: 1,
   imprimirFicha: 1,
   soloProductosNuevos: 0,
-  idTamanoFuente: 1,
+  idTamanoFuente: 2, // Mediana: la misma de la vista previa del panel
   costoEnvio: 0,
   impuestos: 0,
   descuentos: 0,

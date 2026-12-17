@@ -4,56 +4,91 @@ import { dinero, limpiar } from './ticketCuenta';
 
 /** Lo que sale al vincular una impresora: a qué punto de impresión pertenece. */
 export const construirLineasPrueba = ({ punto, sucursal } = {}) => [
+    { kind: 'center', text: 'Punto de impresión' },
+    { kind: 'space', puntos: 8 },
+    {
+        kind: 'center',
+        text: (limpiar(punto?.NOMBRE) || 'Sin nombre').toUpperCase(),
+        size: 'xl',
+        bold: true,
+        invert: true,
+    },
+    { kind: 'space', puntos: 10 },
+    ...(limpiar(sucursal) ? [{ kind: 'center', text: sucursal, bold: true }] : []),
     { kind: 'center', text: 'Impresora conectada' },
-    { kind: 'sep' },
-    { kind: 'center', text: 'Punto de impresión:' },
-    { kind: 'center', text: (limpiar(punto?.NOMBRE) || 'Sin nombre').toUpperCase(), size: 'lg', bold: true },
-    ...(limpiar(sucursal) ? [{ kind: 'center', text: sucursal }] : []),
-    { kind: 'sep' },
-    { kind: 'center', text: 'Acentos: á é í ó ú ñ Ñ ¿ ¡' },
+    { kind: 'sep', estilo: 'puntos' },
+    { kind: 'center', text: 'á é í ó ú ñ Ñ ¿ ¡' },
 ];
 
-/** Comanda para cocina o barra: sin precios. */
+/** Comanda para cocina o barra: letra grande para leerse de lejos, sin precios. */
 export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [] }) => {
+    const reimpresion = Number(comanda?.CONT_IMPRESO) || 0;
     const lineas = [
-        { kind: 'center', text: limpiar(punto?.NOMBRE) || 'Preparación', size: 'lg', bold: true },
-        { kind: 'sep' },
         {
-            kind: 'pair',
-            left: `Mesa ${limpiar(mesa?.NOMBRE) || '-'}`,
-            right: `Ficha #${comanda?.FICHA ?? '-'}`,
+            kind: 'center',
+            text: (limpiar(punto?.NOMBRE) || 'Preparación').toUpperCase(),
+            size: 'xl',
+            bold: true,
+            invert: true,
         },
+        { kind: 'space', puntos: 10 },
+        { kind: 'center', text: `Mesa ${limpiar(mesa?.NOMBRE) || '-'}`, size: 'xl', bold: true },
         {
             kind: 'pair',
             left: limpiar(comanda?.FECHA).slice(0, 16) || '-',
-            right: `Imp. ${(Number(comanda?.CONT_IMPRESO) || 0) + 1}`,
+            right: `Ficha ${comanda?.FICHA ?? '-'}`,
         },
-        { kind: 'sep' },
+        ...(reimpresion > 0 ? [{ kind: 'left', text: `Impresión ${reimpresion + 1}`, bold: true }] : []),
+        { kind: 'sep', estilo: 'gruesa' },
     ];
 
+    const sangria = Math.max(2, ...articulos.map((r) => String(r.CANTIDAD ?? 1).length)) + 1;
     articulos.forEach((renglon, i) => {
-        if (i > 0) lineas.push({ kind: 'space' });
-        const nombre = limpiar(renglon.articulo?.NOMBRE ?? renglon.articulo?.NOMBRE_CORTO) || '---';
-        lineas.push({ kind: 'left', text: `${renglon.CANTIDAD ?? 1} ${nombre}`, bold: true });
+        if (i > 0) lineas.push({ kind: 'sep', estilo: 'puntos' });
+        lineas.push({
+            kind: 'left',
+            text: limpiar(renglon.articulo?.NOMBRE ?? renglon.articulo?.NOMBRE_CORTO) || '---',
+            marca: String(renglon.CANTIDAD ?? 1),
+            indent: sangria,
+            size: 'lg',
+            bold: true,
+        });
+        const detalle = { indent: sangria + 2 };
         for (const comp of renglon.complementos ?? []) {
             const nombreComp = limpiar(
                 comp.COMP_NOMBRE ?? comp.complemento?.NOMBRE ?? comp.NOTA ?? comp.NOMBRE,
             );
             if (!nombreComp) continue;
             const cantidad = Number(comp.CANTIDAD) > 1 ? `${Number(comp.CANTIDAD)}x ` : '';
-            lineas.push({ kind: 'left', text: `+ ${cantidad}${nombreComp}`, indent: 3 });
+            lineas.push({
+                kind: 'left',
+                text: `${cantidad}${nombreComp}`,
+                marca: `${' '.repeat(sangria)}+`,
+                ...detalle,
+            });
         }
-        if (limpiar(renglon.NOTA)) lineas.push({ kind: 'left', text: `Nota: ${renglon.NOTA}`, indent: 3 });
+        if (limpiar(renglon.NOTA)) {
+            lineas.push({
+                kind: 'left',
+                text: limpiar(renglon.NOTA).toUpperCase(),
+                marca: `${' '.repeat(sangria)}*`,
+                bold: true,
+                ...detalle,
+            });
+        }
     });
 
     if (limpiar(comanda?.NOTA)) {
-        lineas.push({ kind: 'sep' }, { kind: 'left', text: `Nota: ${comanda.NOTA}`, bold: true });
+        lineas.push(
+            { kind: 'sep' },
+            { kind: 'left', text: `NOTA: ${limpiar(comanda.NOTA)}`, size: 'lg', bold: true },
+        );
     }
 
     const piezas = articulos.reduce((suma, r) => suma + (Number(r.CANTIDAD) || 1), 0);
     lineas.push(
-        { kind: 'sep' },
-        { kind: 'pair', left: 'Total de artículos', right: String(piezas), size: 'lg' },
+        { kind: 'sep', estilo: 'gruesa' },
+        { kind: 'pair', left: 'Total de artículos', right: String(piezas), bold: true },
     );
     return lineas;
 };
@@ -62,9 +97,13 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
 export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = {}) => {
     const { sucursal, porCategoria, formasPago, adicionales, ventas, totalEfectivo, aperturaCaja } = datos;
     const lineas = [];
-    const titulo = (text) => lineas.push({ kind: 'center', text, bold: true });
+    const titulo = (text) =>
+        lineas.push(
+            { kind: 'space', puntos: 14 },
+            { kind: 'center', text, bold: true, invert: true },
+            { kind: 'space', puntos: 6 },
+        );
     const par = (left, right) => lineas.push({ kind: 'pair', left, right });
-    const raya = () => lineas.push({ kind: 'sep' });
 
     lineas.push({
         kind: 'center',
@@ -72,11 +111,10 @@ export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = 
         size: 'lg',
         bold: true,
     });
-    if (sucursal?.NOMBRE) lineas.push({ kind: 'center', text: sucursal.NOMBRE });
-    if (sucursal?.DIRECCION) lineas.push({ kind: 'left', text: `Dir: ${sucursal.DIRECCION}` });
-    if (sucursal?.TELEFONO) lineas.push({ kind: 'left', text: `Tel: ${sucursal.TELEFONO}` });
-    lineas.push({ kind: 'left', text: `Fecha: ${fecha}` });
-    raya();
+    if (sucursal?.NOMBRE) lineas.push({ kind: 'center', text: sucursal.NOMBRE, bold: true });
+    if (sucursal?.DIRECCION) lineas.push({ kind: 'center', text: sucursal.DIRECCION });
+    if (sucursal?.TELEFONO) lineas.push({ kind: 'center', text: `Tel. ${sucursal.TELEFONO}` });
+    lineas.push({ kind: 'center', text: fecha });
 
     titulo('VENTA POR CATEGORÍA');
     let totalCategorias = 0;
@@ -84,32 +122,41 @@ export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = 
         par(cat.PUNTO_NOMBRE, dinero(cat.TOTAL_VENDIDO));
         totalCategorias += Number(cat.TOTAL_VENDIDO) || 0;
     }
-    par('TOTAL', dinero(totalCategorias));
-    raya();
+    lineas.push(
+        { kind: 'sep', estilo: 'puntos' },
+        { kind: 'pair', left: 'TOTAL', right: dinero(totalCategorias), bold: true },
+    );
 
     titulo('VENTAS');
     par('Total ventas', String(adicionales?.NUM_VENTAS ?? 0));
     par('Monto total', dinero(adicionales?.TOTAL_GENERAL));
-    raya();
 
     titulo('FORMAS DE PAGO');
     for (const fp of formasPago ?? []) par(fp.METODO, dinero(fp.TOTAL));
-    raya();
 
-    titulo('ADICIONALES');
-    if (adicionales?.TOTAL_PROPINAS > 0) par('Propinas', dinero(adicionales.TOTAL_PROPINAS));
-    if (adicionales?.TOTAL_DESCUENTOS > 0) par('Descuentos', `-${dinero(adicionales.TOTAL_DESCUENTOS)}`);
-    if (adicionales?.TOTAL_ENVIO > 0) par('Costo envío', dinero(adicionales.TOTAL_ENVIO));
-    raya();
+    const { TOTAL_PROPINAS, TOTAL_DESCUENTOS, TOTAL_ENVIO } = adicionales ?? {};
+    if (TOTAL_PROPINAS > 0 || TOTAL_DESCUENTOS > 0 || TOTAL_ENVIO > 0) titulo('ADICIONALES');
+    if (TOTAL_PROPINAS > 0) par('Propinas', dinero(TOTAL_PROPINAS));
+    if (TOTAL_DESCUENTOS > 0) par('Descuentos', `-${dinero(TOTAL_DESCUENTOS)}`);
+    if (TOTAL_ENVIO > 0) par('Costo envío', dinero(TOTAL_ENVIO));
 
+    titulo('CAJA');
     const apertura = Number(aperturaCaja?.MONTO) || 0;
     par('Apertura caja', dinero(apertura));
     par('Total efectivo', dinero(totalEfectivo));
     par('Total en caja', dinero(apertura + (Number(totalEfectivo) || 0)));
-    par('Total general', dinero(adicionales?.TOTAL_GENERAL));
+    lineas.push(
+        { kind: 'sep', estilo: 'gruesa' },
+        {
+            kind: 'pair',
+            left: 'TOTAL GENERAL',
+            right: dinero(adicionales?.TOTAL_GENERAL),
+            size: 'lg',
+            bold: true,
+        },
+    );
 
     if (detallado && ventas?.length) {
-        raya();
         titulo('TICKETS');
         for (const v of ventas) {
             const hora = String(v.FECHA ?? '').split(' ')[1]?.slice(0, 5) ?? '-';

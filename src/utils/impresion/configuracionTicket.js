@@ -2,7 +2,8 @@
 //  - del panel (Sucursal → Ticket): datos del negocio, mensaje y qué se muestra
 //  - de esta tablet (Configuraciones → Impresión): letra, papel y acentos
 import { withDb } from '../db';
-import { COLUMNAS_POR_PAPEL } from './ticketCuenta';
+import { logoUsable } from '../logoSucursal';
+import { crearFormato } from './ticketCuenta';
 
 const letraDesdeNombre = (nombre) => {
     const clave = String(nombre ?? '').toLowerCase();
@@ -31,12 +32,8 @@ export const leerConfiguracionTicket = () =>
         );
         const papel = Number(config?.PAPEL_MM) === 80 ? 80 : 58;
         return {
-            impresora: {
-                letra: letraDesdeNombre(config?.LETRA),
-                papel,
-                acentos: Number(config?.IMPRIMIR_ACENTOS ?? 1) === 1,
-            },
-            columnas: COLUMNAS_POR_PAPEL[papel],
+            formato: crearFormato({ papel, letra: letraDesdeNombre(config?.LETRA) }),
+            acentos: Number(config?.IMPRIMIR_ACENTOS ?? 1) === 1,
             soloProductosNuevos: Number(config?.SOLO_PRODUCTOS_NUEVOS) === 1,
             // Con los nombres que espera construirLineasCuenta()
             contenido: {
@@ -51,6 +48,7 @@ export const leerConfiguracionTicket = () =>
                     telefono: sucursal?.TELEFONO,
                     whatsapp: sucursal?.WHATSAPP,
                 },
+                logo: logoUsable(sucursal?.LOGO) || logoUsable(negocio?.LOGO),
                 mensaje: sucursal?.TICKET_MENSAJE,
                 opciones: leerJson(sucursal?.TICKET_OPCIONES),
             },

@@ -3,6 +3,7 @@
 import { PermissionsAndroid, Platform } from 'react-native';
 import ImpresoraBluetooth from '../../../modules/impresora-bluetooth';
 import { renglonesABytes } from './escpos';
+import { LOGO_MAXIMO } from './ticketCuenta';
 
 const MENSAJES = {
     NO_DISPONIBLE: 'La impresión solo funciona en la app instalada en Android (no en Expo Go).',
@@ -73,15 +74,32 @@ export const buscarCercanas = async () => {
 export const normalizarMac = (mac) => String(mac ?? '').trim().toUpperCase().replace(/-/g, ':');
 
 /**
+ * Logo en blanco y negro, listo para imprimir: { ancho, alto, datos, vista }.
+ * null si no hay logo o no se puede leer: el ticket sale sin él.
+ */
+export const prepararLogo = async (ruta) => {
+    if (!ruta || !ImpresoraBluetooth?.imagen) return null;
+    try {
+        const img = await ImpresoraBluetooth.imagen(ruta, LOGO_MAXIMO.ancho, LOGO_MAXIMO.alto);
+        if (!img) return null;
+        return { ...img, datos: Array.from(atob(img.datos), (c) => c.charCodeAt(0)) };
+    } catch (e) {
+        console.warn('[Impresora] logo', e?.message ?? e);
+        return null;
+    }
+};
+
+/**
  * Manda uno o varios tickets seguidos a la misma impresora.
  * @param {string} mac
  * @param {Array<Array>} tickets cada uno es la salida de acomodarEnPapel()
- * @param {{letra, papel, acentos}} opciones
+ * @param {object} formato salida de crearFormato()
+ * @param {{ acentos, logo }} opciones
  */
-export const enviarTickets = async (mac, tickets, opciones) => {
+export const enviarTickets = async (mac, tickets, formato, opciones) => {
     try {
         await preparar();
-        const bytes = tickets.flatMap((renglones) => renglonesABytes(renglones, opciones));
+        const bytes = tickets.flatMap((renglones) => renglonesABytes(renglones, formato, opciones));
         const base64 = btoa(bytes.map((b) => String.fromCharCode(b)).join(''));
         await ImpresoraBluetooth.imprimir(normalizarMac(mac), base64);
     } catch (e) {

@@ -1,4 +1,5 @@
 // Traduce renglones de texto a bytes ESC/POS, el lenguaje de las impresoras térmicas.
+import { RAYAS } from './ticketCuenta';
 
 const ESC = 0x1b;
 const GS = 0x1d;
@@ -23,35 +24,53 @@ const byteDeLetra = (letra, acentos) => {
     return codigoSimple >= 0x20 && codigoSimple < 0x7f ? codigoSimple : 0x3f; // "?"
 };
 
-// Tamaño elegido en Configuraciones → fuente de la impresora y altura extra.
-// El ancho nunca cambia: así las columnas siguen alineadas.
-const LETRAS = {
-    pequena: { fuente: 1, alto: 0 },
-    mediana: { fuente: 0, alto: 0 },
-    grande: { fuente: 0, alto: 1 },
+const dosBytes = (n) => [n & 0xff, n >> 8];
+
+/** Imagen en blanco y negro: `datos` trae 1 bit por punto, 8 puntos por byte. */
+const imagen = (puntosAncho, puntosAlto, datos) => [
+    GS, 0x76, 0x30, 0, ...dosBytes(Math.ceil(puntosAncho / 8)), ...dosBytes(puntosAlto), ...datos,
+];
+
+const avanzar = (puntos) => [ESC, 0x4a, Math.min(255, puntos)];
+
+const raya = (estilo, puntosAncho) => {
+    const { grosor, aire } = RAYAS[estilo] ?? RAYAS.fina;
+    const trazo = estilo === 'puntos' ? 0xcc : 0xff; // 0xcc = 11001100, punteada
+    const datos = new Array((puntosAncho / 8) * grosor).fill(trazo);
+    return [...avanzar(aire), ...imagen(puntosAncho, grosor, datos), ...avanzar(aire)];
 };
 
 /**
- * @param {Array<{texto, grande, negrita}>} renglones salida de acomodarEnPapel()
- * @param {{ letra?: 'pequena'|'mediana'|'grande', papel?: 58|80, acentos?: boolean }} opciones
+ * @param {Array} renglones salida de acomodarEnPapel()
+ * @param {object} formato salida de crearFormato()
+ * @param {{ acentos?: boolean, logo?: {ancho, alto, datos: number[]} }} opciones
  * @returns {number[]}
  */
-export const renglonesABytes = (renglones, { letra = 'mediana', papel = 58, acentos = true } = {}) => {
-    const { fuente, alto } = LETRAS[letra] ?? LETRAS.mediana;
+export const renglonesABytes = (renglones, formato, { acentos = true, logo } = {}) => {
     const bytes = [
         ESC, 0x40, // reiniciar impresora
         FS, 0x2e, // salir del modo de caracteres chinos (si no, los acentos salen mal)
         ESC, 0x74, 2, // página de códigos PC850
         ESC, 0x61, 1, // centrar el bloque en el papel
-        ESC, 0x4d, fuente,
+        ESC, 0x4d, formato.fuente,
+        ESC, 0x33, formato.interlineado,
     ];
-    for (const { texto, grande, negrita } of renglones) {
-        bytes.push(GS, 0x21, alto + (grande ? 1 : 0)); // altura
-        bytes.push(ESC, 0x45, negrita ? 1 : 0); // negritas
-        for (const caracter of texto) bytes.push(byteDeLetra(caracter, acentos));
-        bytes.push(0x0a);
+    for (const renglon of renglones) {
+        if (renglon.tipo === 'espacio') {
+            bytes.push(...avanzar(renglon.puntos));
+        } else if (renglon.tipo === 'raya') {
+            bytes.push(...raya(renglon.estilo, formato.puntos));
+        } else if (renglon.tipo === 'logo') {
+            if (logo) bytes.push(...imagen(logo.ancho, logo.alto, logo.datos));
+        } else {
+            bytes.push(GS, 0x21, ((renglon.ancho - 1) << 4) | (renglon.alto - 1)); // tamaño
+            bytes.push(ESC, 0x45, renglon.negrita ? 1 : 0); // negritas
+            bytes.push(GS, 0x42, renglon.invertido ? 1 : 0); // letra blanca en fondo negro
+            for (const caracter of renglon.texto) bytes.push(byteDeLetra(caracter, acentos));
+            bytes.push(0x0a);
+        }
     }
-    bytes.push(GS, 0x21, 0, ESC, 0x45, 0, ESC, 0x64, 4); // normal y avanzar 4 líneas
-    if (Number(papel) === 80) bytes.push(GS, 0x56, 66, 0); // las de 80 mm cortan el papel
+    bytes.push(GS, 0x21, 0, ESC, 0x45, 0, GS, 0x42, 0, ESC, 0x32, ESC, 0x64, 4); // normal y avanzar
+    if (formato.puntos === 576) bytes.push(GS, 0x56, 66, 0); // las de 80 mm cortan el papel
     return bytes;
 };

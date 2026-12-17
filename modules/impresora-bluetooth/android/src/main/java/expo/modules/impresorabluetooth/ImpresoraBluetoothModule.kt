@@ -11,6 +11,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -21,6 +25,7 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -88,6 +93,11 @@ class ImpresoraBluetoothModule : Module() {
 
     // Busca dispositivos cercanos que aún no están emparejados (unos 12 segundos).
     AsyncFunction("buscar") { promise: Promise -> buscar(promise) }
+
+    // Convierte el logo a puntos blancos y negros. null si no se puede leer.
+    AsyncFunction("imagen") { ruta: String, anchoMaximo: Int, altoMaximo: Int ->
+      convertirImagen(ruta, anchoMaximo, altoMaximo)
+    }
 
     // Conecta, manda los bytes (en base64) y cierra la conexión.
     AsyncFunction("imprimir") { mac: String, datos: String, promise: Promise ->
@@ -157,6 +167,108 @@ class ImpresoraBluetoothModule : Module() {
     principal.postDelayed({ terminar() }, MAXIMO_BUSQUEDA_MS)
     cancelarBusqueda = { terminar() }
   }
+
+  /**
+   * Las térmicas solo imprimen negro o nada. Los tonos se simulan con puntos
+   * (difusión de error Floyd-Steinberg), recortando antes el margen vacío.
+   */
+  private fun convertirImagen(ruta: String, anchoMaximo: Int, altoMaximo: Int): Map<String, Any>? {
+    val archivo = Uri.parse(ruta).path ?: return null
+    val medidas = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(archivo, medidas)
+    if (medidas.outWidth <= 0 || medidas.outHeight <= 0) return null
+    val lectura = BitmapFactory.Options().apply {
+      while (maxOf(medidas.outWidth, medidas.outHeight) / inSampleSize.coerceAtLeast(1) > 1600) {
+        inSampleSize = inSampleSize.coerceAtLeast(1) * 2
+      }
+    }
+    val original = BitmapFactory.decodeFile(archivo, lectura) ?: return null
+
+    // Un logo claro sobre fondo transparente no se vería en papel blanco: se invierte.
+    val w = original.width
+    val h = original.height
+    val pixeles = IntArray(w * h)
+    original.getPixels(pixeles, 0, w, 0, 0, w, h)
+    var visibles = 0
+    var sumaLuz = 0.0
+    for (p in pixeles) {
+      if (Color.alpha(p) > 128) {
+        visibles++
+        sumaLuz += luz(p)
+      }
+    }
+    if (visibles == 0) return null
+    val invertir = visibles < pixeles.size * 0.95 && sumaLuz / visibles > 200
+
+    // Gris sobre papel blanco, y límites de lo que sí tiene tinta
+    var izq = w
+    var der = -1
+    var arriba = h
+    var abajo = -1
+    for (i in pixeles.indices) {
+      val alfa = Color.alpha(pixeles[i]) / 255.0
+      val tono = if (invertir) 255 - luz(pixeles[i]) else luz(pixeles[i])
+      val gris = (tono * alfa + 255 * (1 - alfa)).toInt().coerceIn(0, 255)
+      pixeles[i] = Color.rgb(gris, gris, gris)
+      if (gris < 240) {
+        val x = i % w
+        val y = i / w
+        if (x < izq) izq = x
+        if (x > der) der = x
+        if (y < arriba) arriba = y
+        if (y > abajo) abajo = y
+      }
+    }
+    if (der < 0) return null
+
+    val recorte = Bitmap.createBitmap(
+      Bitmap.createBitmap(pixeles, w, h, Bitmap.Config.ARGB_8888),
+      izq, arriba, der - izq + 1, abajo - arriba + 1
+    )
+    val escala = minOf(anchoMaximo.toDouble() / recorte.width, altoMaximo.toDouble() / recorte.height)
+    val ancho = (recorte.width * escala).toInt().coerceAtLeast(1)
+    val alto = (recorte.height * escala).toInt().coerceAtLeast(1)
+    // Reducir a la mitad varias veces conserva las líneas delgadas
+    var reducido = recorte
+    while (reducido.width / 2 >= ancho && reducido.height / 2 >= alto) {
+      reducido = Bitmap.createScaledBitmap(reducido, reducido.width / 2, reducido.height / 2, true)
+    }
+    reducido = Bitmap.createScaledBitmap(reducido, ancho, alto, true)
+
+    val grises = FloatArray(ancho * alto)
+    for (y in 0 until alto) for (x in 0 until ancho) {
+      grises[y * ancho + x] = Color.red(reducido.getPixel(x, y)).toFloat()
+    }
+    val bytesPorFila = (ancho + 7) / 8
+    val datos = ByteArray(bytesPorFila * alto)
+    val vista = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
+    for (y in 0 until alto) for (x in 0 until ancho) {
+      val i = y * ancho + x
+      val negro = grises[i] < 128
+      if (negro) {
+        val b = y * bytesPorFila + x / 8
+        datos[b] = (datos[b].toInt() or (0x80 shr (x % 8))).toByte()
+      }
+      vista.setPixel(x, y, if (negro) Color.BLACK else Color.TRANSPARENT)
+      val error = grises[i] - if (negro) 0f else 255f
+      if (x + 1 < ancho) grises[i + 1] += error * 7 / 16
+      if (y + 1 < alto) {
+        if (x > 0) grises[i + ancho - 1] += error * 3 / 16
+        grises[i + ancho] += error * 5 / 16
+        if (x + 1 < ancho) grises[i + ancho + 1] += error * 1 / 16
+      }
+    }
+    val png = ByteArrayOutputStream()
+    vista.compress(Bitmap.CompressFormat.PNG, 100, png)
+    return mapOf(
+      "ancho" to ancho,
+      "alto" to alto,
+      "datos" to Base64.encodeToString(datos, Base64.NO_WRAP),
+      "vista" to "data:image/png;base64," + Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)
+    )
+  }
+
+  private fun luz(p: Int) = 0.299 * Color.red(p) + 0.587 * Color.green(p) + 0.114 * Color.blue(p)
 
   private fun imprimir(mac: String, datos: String, promise: Promise) {
     var socket: BluetoothSocket? = null
