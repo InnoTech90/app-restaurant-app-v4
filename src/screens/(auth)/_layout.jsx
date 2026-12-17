@@ -82,7 +82,6 @@ const DRAWER_ICONS = {
   "Inventarios/index": "cube-outline",
   "Impresoras/index": "print-outline",
   "Configuraciones/index": "settings-outline",
-  "Plantillas/index": "document-text-outline",
 };
 
 const drawerIcon = (name) =>
@@ -572,12 +571,6 @@ export default function AuthLayout() {
       requiereNip: true,
       seccionAcceso: "configuraciones",
     },
-    {
-      name: "Plantillas/index",
-      label: "Plantillas",
-      title: "Plantillas",
-      soloDesarrollo: true,
-    },
   ];
 
   const hiddenScreens = [
@@ -598,6 +591,11 @@ export default function AuthLayout() {
       title: "Detalle de venta",
       label: "Detalle de venta",
     },
+    {
+      name: "VistaTicket/index",
+      title: "Vista previa del ticket",
+      label: "Vista previa del ticket",
+    },
     { name: "Configuraciones/database" },
     { name: "Configuraciones/styles" },
     { name: "Gastos/database" },
@@ -606,7 +604,6 @@ export default function AuthLayout() {
     { name: "Caja/dataBase" },
     { name: "Caja/integracion" },
     { name: "Ventas/styles" },
-    { name: "Ventas/ticket" },
     { name: "Ventas/integracion" },
     { name: "Inventarios/styles" },
     { name: "Inventarios/integracion" },
@@ -621,8 +618,6 @@ export default function AuthLayout() {
     { name: "PedidoEnLinea/database" },
     { name: "PedidoEnLinea/styles" },
     { name: "PedidoEnLinea/integracion" },
-    { name: "Impresoras/Funciones/Impresion" },
-    { name: "Impresoras/templates/TicketDePrueba" },
   ];
 
   const ocultarDrawer = enPantallaLibre;
@@ -758,7 +753,6 @@ export default function AuthLayout() {
               title: screen.title,
               drawerIcon: drawerIcon(screen.name),
               ...(ocultarDrawer ||
-              (screen.soloDesarrollo && !__DEV__) ||
               (screen.name === "PedidoEnLinea/index" && !recibePedidos)
                 ? {
                     drawerItemStyle: { display: "none" },

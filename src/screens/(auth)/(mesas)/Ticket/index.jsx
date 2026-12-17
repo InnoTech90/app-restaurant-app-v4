@@ -27,7 +27,8 @@ import { gb } from "../../../globalStyles";
 import Database from "./database";
 import { s } from "./styles";
 import { color as tema } from "../../../../utils/theme";
-import { imprimirComanda } from "./ticketTemplate";
+import { mostrarAviso } from "../../../../utils/avisoModal";
+import { imprimirComanda } from "../../../../utils/impresion";
 
 const Ticket = () => {
   const router = useRouter();
@@ -350,17 +351,25 @@ const Ticket = () => {
       const articulosActuales =
         (await Database.getArticulosComanda(comanda.ID)) ?? articulos;
 
-      const resultado = await imprimirComanda(
-        { ...comanda, NOTA: nota },
-        articulosActuales,
+      const resultado = await imprimirComanda({
+        comanda: { ...comanda, NOTA: nota },
+        articulos: articulosActuales,
         mesa,
-        true,
-      );
-      if (resultado === "SIN_IMPRESORA") {
+      });
+      if (resultado.sinImpresora) {
         setModalSinImpresora(true);
         return;
       }
-      if (!resultado) return;
+      if (resultado.mensaje) {
+        mostrarAviso({
+          type: "warning",
+          title: resultado.ok ? "Se imprimió solo una parte" : "No se pudo imprimir",
+          message: resultado.mensaje,
+        });
+      }
+      if (!resultado.ok) return;
+
+      await Database.marcarArticulosImpresos(resultado.impresos);
 
       await Database.imprimirTicket(comanda.ID);
       await Database.registrarMovimiento(comanda.ID, null, "IMPRESION_TICKET");

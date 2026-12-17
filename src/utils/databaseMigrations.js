@@ -240,6 +240,32 @@ export async function runDatabaseMigrations(db) {
     "ALTER TABLE SUCURSAL ADD COLUMN LOGO NVARCHAR",
   );
 
+  // Ticket: mensaje y datos visibles (del panel), papel y acentos (de la tablet).
+  await ensureColumn(
+    db,
+    "SUCURSAL",
+    "TICKET_MENSAJE",
+    "ALTER TABLE SUCURSAL ADD COLUMN TICKET_MENSAJE NVARCHAR",
+  );
+  await ensureColumn(
+    db,
+    "SUCURSAL",
+    "TICKET_OPCIONES",
+    "ALTER TABLE SUCURSAL ADD COLUMN TICKET_OPCIONES NVARCHAR",
+  );
+  await ensureColumn(
+    db,
+    "CONFIGURACIONES",
+    "PAPEL_MM",
+    "ALTER TABLE CONFIGURACIONES ADD COLUMN PAPEL_MM INTEGER DEFAULT 58",
+  );
+  await ensureColumn(
+    db,
+    "CONFIGURACIONES",
+    "IMPRIMIR_ACENTOS",
+    "ALTER TABLE CONFIGURACIONES ADD COLUMN IMPRIMIR_ACENTOS INTEGER DEFAULT 1",
+  );
+
   try {
     await db.runAsync(
       `CREATE UNIQUE INDEX IF NOT EXISTS idx_comanda_pedido_digital

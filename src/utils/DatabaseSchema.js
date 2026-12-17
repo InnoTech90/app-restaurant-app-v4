@@ -44,7 +44,9 @@ export const DatabaseSchema = {
           TIKTOK NVARCHAR,
           TWITTER NVARCHAR,
           WEBSITE NVARCHAR,
-          LOGO NVARCHAR
+          LOGO NVARCHAR,
+          TICKET_MENSAJE NVARCHAR,
+          TICKET_OPCIONES NVARCHAR
         )
       `,
       dependencies: [],
@@ -369,7 +371,9 @@ export const DatabaseSchema = {
           MODO_RESTRICTIVO INTEGER,
           HABILITAR_EDICION_TICKET INTEGER,
           BIENVENIDA_INICIO_DIA INTEGER DEFAULT 1,
-          NIP INTEGER
+          NIP INTEGER,
+          PAPEL_MM INTEGER DEFAULT 58,
+          IMPRIMIR_ACENTOS INTEGER DEFAULT 1
         )
       `,
       dependencies: ["TAMAÑO_FUENTES", "FORMATO_PAGO", "SUCURSAL"],

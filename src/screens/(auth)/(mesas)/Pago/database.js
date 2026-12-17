@@ -146,9 +146,39 @@ export default class Database {
     });
   }
 
+  // Igual que Menu Principal: solo clientes activos de esta sucursal.
   static async getClientes() {
     return withDb("Pago.getClientes", async (db) => {
-      return await db.getAllAsync(`SELECT * FROM CLIENTES ORDER BY NOMBRE ASC`);
+      const qrData = await AsyncStorage.getItem("qrCode");
+      return await db.getAllAsync(
+        `SELECT * FROM CLIENTES
+         WHERE SUCURSAL = ? AND (ACTIVO = 1 OR ACTIVO IS NULL)
+         ORDER BY NOMBRE ASC`,
+        [qrData],
+      );
+    });
+  }
+
+  // Alta desde el selector de cliente de la comanda (2026-12-10).
+  static async insertCliente({ nombre, telefono, correo, direccion, descripcion }) {
+    return withDb("Pago.insertCliente", async (db) => {
+      const qrData = await AsyncStorage.getItem("qrCode");
+      const result = await db.runAsync(
+        `INSERT INTO CLIENTES
+           (NOMBRE, TELEFONO, CORREO, DIRECCION, DESCRIPCION, DINNER_KEY, SUCURSAL, SINCRONIZADO, ACTIVO)
+         VALUES (?, ?, ?, ?, ?, 0, ?, 0, 1)`,
+        [
+          nombre,
+          telefono || null,
+          correo || null,
+          direccion || null,
+          descripcion || null,
+          qrData,
+        ],
+      );
+      const id = result?.lastInsertRowId;
+      if (!id) return null;
+      return await db.getFirstAsync(`SELECT * FROM CLIENTES WHERE ID = ?`, [id]);
     });
   }
 
@@ -224,12 +254,6 @@ export default class Database {
         `INSERT INTO COMANDA_MOVIMIENTOS (ID_COMANDA, ID_ARTICULO, ID_TIPO) VALUES (?, ?, ?)`,
         [idComanda, idArticulo ?? null, tipo.ID],
       );
-    });
-  }
-
-  static async getPuntosImpresion() {
-    return withDb("Pago.getPuntosImpresion", async (db) => {
-      return await db.getAllAsync(`SELECT * FROM PUNTOS_IMPRESION`);
     });
   }
 

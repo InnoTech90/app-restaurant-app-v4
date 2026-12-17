@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import HeaderBar from "../../../components/atoms/HeaderBar/HeaderBar";
 import { LinearGradient } from "../../../components/atoms/FondoSolido/FondoSolido";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -62,6 +62,11 @@ const SectionHeader = ({ titulo, iconName, color }) => {
   );
 };
 
+const OPCIONES_PAPEL = [
+  { label: "58 mm", value: 58 },
+  { label: "80 mm", value: 80 },
+];
+
 // Selector de apariencia (Sistema / Claro / Oscuro). Cambiarlo reinicia la
 // interfaz porque los estilos se calculan al arrancar.
 const OPCIONES_APARIENCIA = [
@@ -101,6 +106,7 @@ const SelectorApariencia = () => (
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Configuraciones() {
   const contextoAutenticacion = useContext(AuthContext);
+  const router = useRouter();
   const [cargando, setCargando] = useState(true);
   const [config, setConfig] = useState(null);
   const [formatosPago, setFormatosPago] = useState([]);
@@ -491,7 +497,6 @@ export default function Configuraciones() {
             iconColor={gb.purple550}
             titulo="Tamaño de letra en ticket"
             subtitulo="Ajusta el tamaño del texto impreso"
-            border={false}
           >
             <Select
               options={tamañoFuentes}
@@ -499,6 +504,49 @@ export default function Configuraciones() {
               onChange={(v) => guardar("ID_TAMAÑO_FUENTE", v)}
               style={s.selectInline}
             />
+          </ConfigItem>
+
+          <ConfigItem
+            icon="resize-outline"
+            iconColor={gb.purple550}
+            titulo="Ancho del papel"
+            subtitulo="Medida del rollo de tu impresora"
+          >
+            <Select
+              options={OPCIONES_PAPEL}
+              value={config.PAPEL_MM ?? 58}
+              onChange={(v) => guardar("PAPEL_MM", v)}
+              style={s.selectInline}
+            />
+          </ConfigItem>
+
+          <ConfigItem
+            icon="language-outline"
+            iconColor={gb.purple550}
+            titulo="Imprimir acentos y ñ"
+            subtitulo="Apágalo si en el papel salen símbolos raros"
+          >
+            <Switch
+              value={Number(config.IMPRIMIR_ACENTOS ?? 1) === 1}
+              onValueChange={(v) => guardar("IMPRIMIR_ACENTOS", v ? 1 : 0)}
+              trackColor={{ false: gb.gray200, true: gb.purple550 }}
+              thumbColor="#FFFFFF"
+            />
+          </ConfigItem>
+
+          <ConfigItem
+            icon="receipt-outline"
+            iconColor={gb.purple550}
+            titulo="Diseño del ticket"
+            subtitulo="El mensaje y los datos que aparecen se cambian en el panel: Sucursal → Ticket"
+            border={false}
+          >
+            <Button
+              onPress={() => router.push("/(auth)/VistaTicket")}
+              style={s.syncButton}
+            >
+              <Text style={s.syncButtonText}>Ver ticket</Text>
+            </Button>
           </ConfigItem>
         </View>
 

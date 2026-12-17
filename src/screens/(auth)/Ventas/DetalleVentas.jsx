@@ -15,7 +15,7 @@ import NipModal from "../../../components/Molecules/NipModal/NipModal";
 import { mostrarAviso } from "../../../utils/avisoModal";
 import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { gb } from "../../globalStyles";
-import { imprimirCuenta } from "../(mesas)/Pago/ticket";
+import { imprimirCuenta } from "../../../utils/impresion";
 import VentasDatabase from "./database";
 import { s } from "./styles";
 
@@ -191,12 +191,12 @@ const DetalleVentas = () => {
 
       const metodoPago = comanda.FORMATO_PAGO || pagos[0]?.METODO_NOMBRE || "—";
 
-      const ok = await imprimirCuenta(
+      const impresion = await imprimirCuenta({
         comanda,
-        articulosPrint,
+        articulos: articulosPrint,
         mesa,
         cliente,
-        {
+        totales: {
           subtotal: Number(comanda.SUBTOTAL) || 0,
           impuestos: Number(comanda.IMPUESTOS) || 0,
           descuento: Number(comanda.DESCUENTO) || 0,
@@ -209,10 +209,16 @@ const DetalleVentas = () => {
         metodoPago,
         pagoDividido,
         formatosPago,
-      );
+      });
 
-      if (!ok) {
+      if (impresion.sinImpresora) {
         setModalSinImpresora(true);
+      } else if (!impresion.ok) {
+        mostrarAviso({
+          type: "warning",
+          title: "No se pudo imprimir",
+          message: impresion.mensaje,
+        });
       }
     } catch (e) {
       console.error("Error reimprimiendo ticket de cobro:", e);

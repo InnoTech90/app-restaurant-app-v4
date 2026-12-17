@@ -87,14 +87,6 @@ if !errorlevel! neq 0 (
 set "PATH=%JAVA_HOME%\bin;%ANDROID_HOME%\cmdline-tools\latest\bin;%ANDROID_HOME%\platform-tools;%ANDROID_HOME%\build-tools\35.0.0;%PATH%"
 
 echo.
-echo [4/9] Aplicando parches a modulos problematicos...
-powershell -ExecutionPolicy Bypass -File "%PROJECT_DIR%patch-bluetooth-module.ps1" -ProjectDir "%PROJECT_DIR%"
-if !errorlevel! neq 0 (
-    echo ADVERTENCIA: Algunos parches no se pudieron aplicar
-    echo La aplicacion puede funcionar igual
-)
-
-echo.
 echo [5/9] Verificando dispositivo Android conectado...
 "%ANDROID_HOME%\platform-tools\adb.exe" devices
 if !errorlevel! neq 0 (

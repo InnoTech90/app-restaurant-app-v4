@@ -148,8 +148,8 @@ export class Database {
     );
 
     await db.runAsync(
-      `INSERT INTO SUCURSAL (UUID, NOMBRE, DESCRIPCION, CODIGO_QR, DIRECCION, LAT, LNG, TELEFONO, WHATSAPP, FACEBOK, INSTAGRAM, TIKTOK, TWITTER, WEBSITE, LOGO)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO SUCURSAL (UUID, NOMBRE, DESCRIPCION, CODIGO_QR, DIRECCION, LAT, LNG, TELEFONO, WHATSAPP, FACEBOK, INSTAGRAM, TIKTOK, TWITTER, WEBSITE, LOGO, TICKET_MENSAJE, TICKET_OPCIONES)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(UUID) DO UPDATE SET
          NOMBRE = excluded.NOMBRE,
          DESCRIPCION = excluded.DESCRIPCION,
@@ -164,7 +164,9 @@ export class Database {
          TIKTOK = excluded.TIKTOK,
          TWITTER = excluded.TWITTER,
          WEBSITE = excluded.WEBSITE,
-         LOGO = excluded.LOGO`,
+         LOGO = excluded.LOGO,
+         TICKET_MENSAJE = excluded.TICKET_MENSAJE,
+         TICKET_OPCIONES = excluded.TICKET_OPCIONES`,
       [
         branch.id,
         branch.name,
@@ -181,6 +183,8 @@ export class Database {
         branch.socialMedia?.twitter ?? null,
         branch.socialMedia?.website ?? null,
         logoLocal,
+        branch.ticketMessage ?? null,
+        branch.ticketSettings ? JSON.stringify(branch.ticketSettings) : null,
       ],
     );
     // Una sola sucursal por dispositivo: quitar filas de sesiones anteriores.

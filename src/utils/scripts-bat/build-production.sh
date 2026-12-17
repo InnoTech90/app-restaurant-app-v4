@@ -50,39 +50,6 @@ echo "Java: $JAVA_HOME"
 echo "Android SDK: $ANDROID_HOME"
 
 # ---------------------------------------------------------------------------
-# [2/6] Aplicar parches a modulos
-# ---------------------------------------------------------------------------
-echo ""
-echo "[2/6] Aplicando parches a modulos..."
-
-BUILD_GRADLE="node_modules/react-native-bluetooth-escpos-printer/android/build.gradle"
-JAVA_FILE="node_modules/react-native-bluetooth-escpos-printer/android/src/main/java/cn/jystudio/bluetooth/RNBluetoothManagerModule.java"
-
-if [ -f "$BUILD_GRADLE" ]; then
-    sed -i '' \
-        -e 's|jcenter { url "http://jcenter\.bintray\.com/" }|jcenter { url "http://jcenter.bintray.com/"; allowInsecureProtocol = true }|' \
-        -e 's|maven {url "http://repo\.spring\.io/plugins-release/"}|maven { url "http://repo.spring.io/plugins-release/"; allowInsecureProtocol = true }|' \
-        -e 's|    compile fileTree|    implementation fileTree|' \
-        -e 's|compileSdkVersion 27|compileSdkVersion 35|' \
-        -e 's|buildToolsVersion "27\.0\.3"|buildToolsVersion "35.0.0"|' \
-        -e 's|targetSdkVersion 24|targetSdkVersion 35|' \
-        -e "s|implementation group: 'com\.android\.support', name: 'support-v4', version: '27\.0\.0'|implementation 'androidx.core:core:1.13.1'|" \
-        "$BUILD_GRADLE"
-else
-    echo "ADVERTENCIA: No se encontro build.gradle, se omite el parche"
-fi
-
-if [ -f "$JAVA_FILE" ]; then
-    echo "Parchando codigo Java para usar AndroidX..."
-    sed -i '' \
-        -e 's|import android\.support\.v4\.app\.ActivityCompat;|import androidx.core.app.ActivityCompat;|' \
-        -e 's|import android\.support\.v4\.content\.ContextCompat;|import androidx.core.content.ContextCompat;|' \
-        "$JAVA_FILE"
-else
-    echo "ADVERTENCIA: No se encontro el archivo Java, se omite el parche"
-fi
-
-# ---------------------------------------------------------------------------
 # [3/6] Dispositivo Android conectado
 # ---------------------------------------------------------------------------
 echo ""

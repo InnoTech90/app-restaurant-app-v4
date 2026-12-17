@@ -110,16 +110,6 @@ bash "${PROJECT_DIR}install-sdk-components.sh" --android-home "$ANDROID_HOME" \
 export PATH="${JAVA_HOME}/bin:${ANDROID_HOME}/cmdline-tools/latest/bin:${ANDROID_HOME}/platform-tools:${ANDROID_HOME}/build-tools/35.0.0:${PATH}"
 
 # ---------------------------------------------------------------------------
-# [4/9] Parches a modulos problematicos
-# ---------------------------------------------------------------------------
-echo ""
-echo "[4/9] Aplicando parches a modulos problematicos..."
-if ! bash "${PROJECT_DIR}patch-bluetooth-module.sh" --project-dir "$PROJECT_DIR"; then
-    echo "ADVERTENCIA: Algunos parches no se pudieron aplicar"
-    echo "La aplicacion puede funcionar igual"
-fi
-
-# ---------------------------------------------------------------------------
 # [5/9] Dispositivo Android conectado
 # ---------------------------------------------------------------------------
 echo ""

@@ -11,7 +11,6 @@ import {
   Text,
   View,
 } from "react-native";
-import { BluetoothManager, isBluetoothEscposDisponible, MENSAJE_BT_NO_DISPONIBLE } from "../../../utils/bluetoothEscpos";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import GeneralModal from "../../../components/atoms/GeneralModal/GeneralModal";
@@ -26,17 +25,14 @@ import {
 import { gb } from "../../globalStyles";
 import { integracionPantallaDeCarga } from "../PantallaDeCarga/integracion";
 import { Database } from "./Database";
+import { imprimirPrueba } from "../../../utils/impresion";
 import {
-  liberarConexionBT,
-  sleep,
-  solicitarPermisosBluetooth,
-} from "./Funciones/Impresion";
+  buscarCercanas,
+  listarEmparejadas,
+} from "../../../utils/impresion/impresora";
 import s from "./styles";
-import { imprimirTicketPrueba } from "./templates/TicketDePrueba";
 
 import { color as tema } from "../../../utils/theme";
-// Caché de dispositivos emparejados — no guardar listas vacías para permitir reintentos.
-let _pairedDevicesCache = null;
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  Subcomponente: tarjeta de punto de impresión
@@ -176,19 +172,14 @@ const Impresoras = () => {
     if (!punto?.ID_IMPRESORA || enviandoPruebaId) return;
 
     setEnviandoPruebaId(punto.ID);
-    let ok = false;
-    try {
-      ok = await imprimirTicketPrueba(punto, { avisar: false });
-    } finally {
-      setEnviandoPruebaId(null);
-    }
-
-    if (ok) return;
+    const impresion = await imprimirPrueba(punto);
+    setEnviandoPruebaId(null);
+    if (impresion.ok) return;
 
     mostrarAviso({
       type: "danger",
-      title: "No se pudo imprimir",
-      message: `La impresora de "${punto.NOMBRE}" no respondió. Espera un momento y vuelve a pulsar Prueba.`,
+      title: `No se pudo imprimir en "${punto.NOMBRE}"`,
+      message: impresion.mensaje,
     });
   };
 
@@ -275,132 +266,28 @@ const Impresoras = () => {
     await cargarEmparejados();
   };
 
-  const parsePairedDevices = (rawList) => {
-    const paired = [];
-    if (rawList && rawList.length > 0) {
-      for (let i = 0; i < rawList.length; i++) {
-        try {
-          paired.push(JSON.parse(rawList[i]));
-        } catch {
-          // ignorar entradas mal formadas
-        }
-      }
-    }
-    return paired;
-  };
-
-  // Solo lee los dispositivos ya emparejados en Android (instantáneo).
-  const cargarEmparejados = async (forzar = false) => {
-    if (
-      !forzar &&
-      _pairedDevicesCache !== null &&
-      _pairedDevicesCache.length > 0
-    ) {
-      setPairedDevices(_pairedDevicesCache);
-      setFoundDevices([]);
-      return;
-    }
-
+  // Emparejados en Ajustes de Android (instantáneo).
+  const cargarEmparejados = async () => {
+    setEscaneando(true);
+    setFoundDevices([]);
     try {
-      setEscaneando(true);
-
-      if (!isBluetoothEscposDisponible()) {
-        mostrarAviso({
-          type: "warning",
-          title: "Bluetooth no disponible",
-          message: MENSAJE_BT_NO_DISPONIBLE,
-        });
-        return;
-      }
-
-      const permisosOk = await solicitarPermisosBluetooth();
-      if (!permisosOk) {
-        mostrarAviso({
-          type: "warning",
-          title: "Permisos requeridos",
-          message:
-            "Se necesitan permisos de Bluetooth y ubicación para buscar impresoras.",
-        });
-        return;
-      }
-
-      const r = await BluetoothManager.enableBluetooth();
-      const paired = parsePairedDevices(r);
-
-      if (paired.length > 0) {
-        _pairedDevicesCache = paired;
-      } else {
-        _pairedDevicesCache = null;
-      }
-
-      setPairedDevices(paired);
-      setFoundDevices([]);
+      setPairedDevices(await listarEmparejadas());
     } catch (e) {
-      console.error("[Impresoras] enableBluetooth falló:", e);
-      _pairedDevicesCache = null;
       setPairedDevices([]);
-      setFoundDevices([]);
+      mostrarAviso({ type: "warning", title: "Bluetooth", message: e.message });
     } finally {
       setEscaneando(false);
     }
   };
 
-  // Scan completo (discovery) — solo bajo demanda con el botón
+  // Búsqueda de dispositivos cercanos sin emparejar, solo con el botón.
   const escanearDispositivos = async () => {
+    setEscaneando(true);
     try {
-      setEscaneando(true);
-      _pairedDevicesCache = null;
-
-      if (!isBluetoothEscposDisponible()) {
-        mostrarAviso({
-          type: "warning",
-          title: "Bluetooth no disponible",
-          message: MENSAJE_BT_NO_DISPONIBLE,
-        });
-        return;
-      }
-
-      await liberarConexionBT();
-      await sleep(400);
-
-      const permisosOk = await solicitarPermisosBluetooth();
-      if (!permisosOk) {
-        mostrarAviso({
-          type: "warning",
-          title: "Permisos requeridos",
-          message:
-            "Se necesitan permisos de Bluetooth y ubicación para buscar impresoras.",
-        });
-        return;
-      }
-
-      await BluetoothManager.enableBluetooth();
-
-      const scanResult = await BluetoothManager.scanDevices();
-      const ss = JSON.parse(scanResult);
-      const paired = ss.paired || [];
-      const found = ss.found || [];
-
-      if (paired.length > 0) {
-        _pairedDevicesCache = paired;
-      } else {
-        _pairedDevicesCache = null;
-      }
-
-      setPairedDevices(paired);
-      setFoundDevices(found);
-
-      await Database.guardarDispositivosBluetooth(paired, found).catch(
-        () => {},
-      );
+      setPairedDevices(await listarEmparejadas());
+      setFoundDevices(await buscarCercanas());
     } catch (e) {
-      console.error("[Impresoras] scanDevices falló:", e);
-      mostrarAviso({
-        type: "danger",
-        title: "Error",
-        message:
-          "No se pudo escanear dispositivos Bluetooth. Verifica que el Bluetooth esté encendido.",
-      });
+      mostrarAviso({ type: "warning", title: "Bluetooth", message: e.message });
     } finally {
       setEscaneando(false);
     }
@@ -433,22 +320,19 @@ const Impresoras = () => {
     setEnviandoPruebaId(punto.ID);
     await cargarPuntos({ mostrarLoader: false }).catch(() => {});
 
-    let ok = false;
-    try {
-      ok = await imprimirTicketPrueba(
-        { ...punto, ID_IMPRESORA: device.address },
-        { avisar: false },
-      );
-    } finally {
-      setEnviandoPruebaId(null);
-      setConectando(false);
-    }
+    // El ticket de prueba dice a qué punto de impresión quedó asignada.
+    const impresion = await imprimirPrueba({
+      ...punto,
+      ID_IMPRESORA: device.address,
+    });
+    setEnviandoPruebaId(null);
+    setConectando(false);
 
-    if (ok) {
+    if (impresion.ok) {
       mostrarAviso({
         type: "info",
         title: "Vinculada",
-        message: `Impresora "${nombreDispositivo}" vinculada a "${nombrePunto}". Se envió una prueba de impresión.`,
+        message: `Impresora "${nombreDispositivo}" vinculada a "${nombrePunto}". En el papel salió el nombre del punto.`,
       });
       return;
     }
@@ -456,7 +340,7 @@ const Impresoras = () => {
     mostrarAviso({
       type: "warning",
       title: "Vinculada",
-      message: `Se guardó "${nombreDispositivo}" en "${nombrePunto}", pero no salió la prueba. Enciende la impresora y pulsa Prueba.`,
+      message: `Se guardó "${nombreDispositivo}" en "${nombrePunto}", pero no se pudo imprimir la prueba. ${impresion.mensaje}`,
     });
   };
 
@@ -498,7 +382,7 @@ const Impresoras = () => {
         <RecoverButton />
         <Text style={s.headerTitle}>Impresoras</Text>
         <Pressable
-          onPress={cargarPuntos}
+          onPress={() => cargarPuntos()}
           style={{
             width: normalize(40),
             height: normalize(40),
@@ -651,7 +535,7 @@ const Impresoras = () => {
                 s.scanBtn,
                 { backgroundColor: gb.gray500, marginTop: normalize(6) },
               ]}
-              onPress={() => cargarEmparejados(true)}
+              onPress={cargarEmparejados}
             >
               <Ionicons name="refresh" size={normalize(16)} color="white" />
               <Text style={s.scanBtnText}>Recargar emparejados</Text>

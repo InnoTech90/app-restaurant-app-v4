@@ -30,7 +30,7 @@ import { gb } from "../../globalStyles";
 import VentasDatabase from "./database";
 import { integracionVentas } from "./integracion";
 import { s } from "./styles";
-import { imprimirCorteGeneral, imprimirCorteResumen } from "./ticket";
+import { imprimirCorte as enviarCorte } from "../../../utils/impresion";
 
 import { color as tema } from "../../../utils/theme";
 const ventaEstaSincronizada = (venta) => Number(venta?.SINCRONIZADO) === 1;
@@ -290,10 +290,15 @@ const Ventas = () => {
     setImprimiendoCorte(true);
     try {
       const datos = await VentasDatabase.getDatosCorte();
-      if (tipo === "RESUMEN") {
-        await imprimirCorteResumen(datos);
-      } else {
-        await imprimirCorteGeneral(datos);
+      const impresion = await enviarCorte(datos, {
+        detallado: tipo !== "RESUMEN",
+      });
+      if (!impresion.ok) {
+        mostrarAviso({
+          type: "warning",
+          title: "No se pudo imprimir",
+          message: impresion.mensaje,
+        });
       }
     } catch (e) {
       console.error("Error al imprimir corte:", e);

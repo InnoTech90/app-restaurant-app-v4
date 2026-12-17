@@ -40,11 +40,12 @@ import { autorizarSeccion } from "../../../../utils/sectionAccess";
 import { mostrarAviso } from "../../../../utils/avisoModal";
 import { gb } from "../../../globalStyles";
 import { integracionVentas } from "../../Ventas/integracion";
+import { integracionClientes } from "../../Clientes/integracion";
 import ConfiguracionesDatabase from "../../Configuraciones/database";
 import Database from "./database";
 import { s } from "./styles";
 import { color as tema } from "../../../../utils/theme";
-import { imprimirCuenta } from "./ticket";
+import { imprimirCuenta } from "../../../../utils/impresion";
 
 const Pago = () => {
   const { id_mesa: idMesa } = useLocalSearchParams();
@@ -321,12 +322,12 @@ const Pago = () => {
     try {
       const metodoPagoNombre =
         formatosPago.find((f) => f.ID === metodoPagoId)?.NOMBRE ?? "-";
-      const impresionOk = await imprimirCuenta(
-        { ...comanda, NOTA: nota },
-        articulosComanda,
+      const impresion = await imprimirCuenta({
+        comanda: { ...comanda, NOTA: nota },
+        articulos: articulosComanda,
         mesa,
         cliente,
-        {
+        totales: {
           subtotal,
           impuestos: montoImpuestos,
           descuento: montoDescuento,
@@ -336,22 +337,21 @@ const Pago = () => {
           montoRecibido: parseFloat(montoRecibido) || 0,
           cambio,
         },
-        metodoPagoNombre,
-        filasGuardadas,
+        metodoPago: metodoPagoNombre,
+        pagoDividido: filasGuardadas,
         formatosPago,
-      );
+      });
 
       await Database.setComandaImpresa(comanda.ID);
       await persistirCobro(comanda.ID, metodoPagoId, montoRecibido);
       setCuentaImpresa(true);
       setComanda((prev) => (prev ? { ...prev, ESTATUS: 4 } : prev));
 
-      if (!impresionOk) {
+      if (!impresion.ok) {
         mostrarAviso({
           type: "warning",
           title: "No se pudo imprimir",
-          message:
-            "No pudimos conectar con la impresora. Verifica que esté encendida y cerca del dispositivo. Puedes continuar y finalizar la venta.",
+          message: `${impresion.mensaje}\n\nPuedes continuar y finalizar la venta.`,
         });
       }
     } catch (e) {
@@ -1159,6 +1159,33 @@ const Pago = () => {
             console.error("Error asignando cliente:", error);
           }
         }}
+        onCrearCliente={
+          comanda?.ID
+            ? async (payload) => {
+                const creado = await Database.insertCliente(payload);
+                if (!creado) throw new Error("No se creó el cliente");
+                await Database.setClienteEnComanda(comanda.ID, creado.ID);
+                setCliente(creado);
+                setComanda((prev) =>
+                  prev ? { ...prev, ID_CLIENTE: creado.ID } : prev,
+                );
+                setClientes((await Database.getClientes()) ?? []);
+                setBuscadorCliente("");
+                setOpenModalCliente(false);
+                setAuthHeaderTitulo("Pagar");
+                // Subir después de asignarlo, para que el reenlace de la
+                // sincronización encuentre la comanda ya apuntando a este cliente.
+                sincronizarSiHayInternet(
+                  () => integracionClientes.sincronizar(),
+                  {
+                    modulo: "clientes",
+                    mensajeFallo:
+                      "El cliente se guardó en el dispositivo, pero no se pudo subir al servidor. Súbelo desde Clientes con Actualizar.",
+                  },
+                );
+              }
+            : undefined
+        }
       />
 
       <GeneralModal

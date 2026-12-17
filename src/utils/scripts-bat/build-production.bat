@@ -34,20 +34,6 @@ echo Java: %JAVA_HOME%
 echo Android SDK: %ANDROID_HOME%
 
 echo.
-echo [2/6] Aplicando parches a modulos...
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace 'jcenter { url \"http://jcenter.bintray.com/\" }', 'jcenter { url \"http://jcenter.bintray.com/\"; allowInsecureProtocol = true }' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace 'maven {url \"http://repo.spring.io/plugins-release/\"}', 'maven { url \"http://repo.spring.io/plugins-release/\"; allowInsecureProtocol = true }' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace '    compile fileTree', '    implementation fileTree' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace 'compileSdkVersion 27', 'compileSdkVersion 35' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace 'buildToolsVersion \"27.0.3\"', 'buildToolsVersion \"35.0.0\"' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace 'targetSdkVersion 24', 'targetSdkVersion 35' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle') -replace \"implementation group: 'com.android.support', name: 'support-v4', version: '27.0.0'\", \"implementation 'androidx.core:core:1.13.1'\" | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\build.gradle'"
-
-echo Parchando codigo Java para usar AndroidX...
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\src\main\java\cn\jystudio\bluetooth\RNBluetoothManagerModule.java') -replace 'import android.support.v4.app.ActivityCompat;', 'import androidx.core.app.ActivityCompat;' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\src\main\java\cn\jystudio\bluetooth\RNBluetoothManagerModule.java'"
-powershell -Command "(Get-Content 'node_modules\react-native-bluetooth-escpos-printer\android\src\main\java\cn\jystudio\bluetooth\RNBluetoothManagerModule.java') -replace 'import android.support.v4.content.ContextCompat;', 'import androidx.core.content.ContextCompat;' | Set-Content 'node_modules\react-native-bluetooth-escpos-printer\android\src\main\java\cn\jystudio\bluetooth\RNBluetoothManagerModule.java'"
-
-echo.
 echo [3/6] Verificando dispositivo Android conectado...
 "%ANDROID_HOME%\platform-tools\adb.exe" devices
 if !errorlevel! neq 0 (

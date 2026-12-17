@@ -173,12 +173,6 @@ export default class Database {
     });
   }
 
-  static async getPuntosImpresion() {
-    return withDb("Ticket.getPuntosImpresion", async (db) => {
-      return await db.getAllAsync(`SELECT * FROM PUNTOS_IMPRESION`);
-    });
-  }
-
   static async getConfiguraciones() {
     return withDb("Ticket.getConfiguraciones", async (db) => {
       return await db.getFirstAsync(`SELECT * FROM CONFIGURACIONES LIMIT 1`);
