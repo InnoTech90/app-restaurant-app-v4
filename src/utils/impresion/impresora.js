@@ -2,8 +2,8 @@
 // El código nativo está en modules/impresora-bluetooth.
 import { PermissionsAndroid, Platform } from 'react-native';
 import ImpresoraBluetooth from '../../../modules/impresora-bluetooth';
-import { renglonesABytes } from './escpos';
-import { LOGO_MAXIMO } from './ticketCuenta';
+import { imagenAEscpos, renglonesATexto } from './escpos';
+import { PROPORCIONES, dibujarTicket } from './ticketCuenta';
 
 const MENSAJES = {
     NO_DISPONIBLE: 'La impresión solo funciona en la app instalada en Android (no en Expo Go).',
@@ -85,20 +85,31 @@ export const olvidar = (mac) =>
 
 export const normalizarMac = (mac) => String(mac ?? '').trim().toUpperCase().replace(/-/g, ':');
 
-/**
- * Logo en blanco y negro, listo para imprimir: { ancho, alto, datos, vista }.
- * null si no hay logo o no se puede leer: el ticket sale sin él.
- */
-export const prepararLogo = async (ruta) => {
-    if (!ruta || !ImpresoraBluetooth?.imagen) return null;
+/** Logo en blanco y negro: { ancho, alto, vista }. null si no hay o no se puede leer. */
+const prepararLogo = async (ruta, maximo) => {
+    if (!ruta) return null;
     try {
-        const img = await ImpresoraBluetooth.imagen(ruta, LOGO_MAXIMO.ancho, LOGO_MAXIMO.alto);
-        if (!img) return null;
-        return { ...img, datos: Array.from(atob(img.datos), (c) => c.charCodeAt(0)) };
+        return await ImpresoraBluetooth.imagen(ruta, maximo.ancho, maximo.alto);
     } catch (e) {
         console.warn('[Impresora] logo', e?.message ?? e);
-        return null;
+        return null; // el ticket sale sin él
     }
+};
+
+/** Dibuja el ticket: { ancho, alto, datos, vista? }, los dos últimos en base64. */
+const dibujar = async (renglones, formato, rutaLogo, conVista) => {
+    const hayLogo = renglones.some((r) => r.tipo === 'logo');
+    const logo = hayLogo ? await prepararLogo(rutaLogo, formato.logoMaximo) : null;
+    const dibujo = { ...dibujarTicket(renglones, formato, logo), proporciones: PROPORCIONES };
+    if (dibujo.logo) dibujo.logo.vista = logo.vista;
+    const imagen = await ImpresoraBluetooth.dibujar(JSON.stringify(dibujo), conVista);
+    return { ...imagen, ancho: dibujo.ancho, alto: dibujo.alto };
+};
+
+/** La misma imagen que se imprime, para verla en pantalla: { ancho, alto, vista }. */
+export const vistaDelTicket = async (renglones, formato, rutaLogo) => {
+    if (!ImpresoraBluetooth) throw new ErrorImpresion('NO_DISPONIBLE');
+    return dibujar(renglones, formato, rutaLogo, true);
 };
 
 /**
@@ -106,15 +117,18 @@ export const prepararLogo = async (ruta) => {
  * @param {string} mac
  * @param {Array<Array>} tickets cada uno es la salida de acomodarEnPapel()
  * @param {object} formato salida de crearFormato()
- * @param {{ acentos, logo }} opciones
+ * @param {string} [rutaLogo]
  */
-export const enviarTickets = async (mac, tickets, formato, opciones) => {
-    try {
-        await preparar();
-        const bytes = tickets.flatMap((renglones) => renglonesABytes(renglones, formato, opciones));
-        const base64 = btoa(bytes.map((b) => String.fromCharCode(b)).join(''));
-        await ImpresoraBluetooth.imprimir(normalizarMac(mac), base64);
-    } catch (e) {
-        throw convertirError(e);
-    }
-};
+export const enviarTickets = (mac, tickets, formato, rutaLogo) =>
+    pedir(async () => {
+        let bytes = '';
+        for (const renglones of tickets) {
+            if (formato.soloTexto) {
+                bytes += renglonesATexto(renglones, formato);
+            } else {
+                const imagen = await dibujar(renglones, formato, rutaLogo, false);
+                bytes += imagenAEscpos(atob(imagen.datos), imagen);
+            }
+        }
+        await ImpresoraBluetooth.imprimir(normalizarMac(mac), btoa(bytes));
+    });

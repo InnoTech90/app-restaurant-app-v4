@@ -88,8 +88,8 @@ const VistaTicket = () => {
       contentContainerStyle={{ padding: 16, paddingBottom: 40, gap: 16 }}
     >
       <Text style={{ color: tema.textSecondary, textAlign: "center" }}>
-        Así sale en el papel. El mensaje y los datos que aparecen en la cuenta se
-        cambian en el panel: Sucursal → Ticket.
+        Así sale en el papel. El mensaje, los datos y el diseño se cambian en
+        el panel: Sucursal → Ticket.
       </Text>
       <View style={{ flexDirection: "row", gap: 10 }}>
         {VISTAS.map(({ id, texto }) => (
@@ -100,7 +100,10 @@ const VistaTicket = () => {
           </Pressable>
         ))}
       </View>
-      <TicketPreview lineas={lineas} formato={config.formato} logo={config.contenido.logo} />
+      <TicketPreview
+        lineas={lineas}
+        formato={vista === "cuenta" ? config.formatoCuenta : config.formato}
+        logo={config.contenido.logo} />
       {vista === "cuenta" && (
         <View style={{ flexDirection: "row" }}>
           <Pressable

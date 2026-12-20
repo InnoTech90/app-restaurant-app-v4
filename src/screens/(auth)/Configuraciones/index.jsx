@@ -523,12 +523,12 @@ export default function Configuraciones() {
           <ConfigItem
             icon="language-outline"
             iconColor={gb.purple550}
-            titulo="Imprimir acentos y ñ"
-            subtitulo="Apágalo si en el papel salen símbolos raros"
+            titulo="Imprimir solo texto"
+            subtitulo="Más rápido, pero sin acentos, logo ni diseño. Actívalo solo si el ticket normal sale mal"
           >
             <Switch
-              value={Number(config.IMPRIMIR_ACENTOS ?? 1) === 1}
-              onValueChange={(v) => guardar("IMPRIMIR_ACENTOS", v ? 1 : 0)}
+              value={Number(config.IMPRIMIR_SOLO_TEXTO) === 1}
+              onValueChange={(v) => guardar("IMPRIMIR_SOLO_TEXTO", v ? 1 : 0)}
               trackColor={{ false: gb.gray200, true: gb.purple550 }}
               thumbColor="#FFFFFF"
             />
@@ -538,7 +538,7 @@ export default function Configuraciones() {
             icon="receipt-outline"
             iconColor={gb.purple550}
             titulo="Diseño del ticket"
-            subtitulo="El mensaje y los datos que aparecen se cambian en el panel: Sucursal → Ticket"
+            subtitulo="El mensaje, los datos y el diseño se cambian en el panel: Sucursal → Ticket"
             border={false}
           >
             <Button

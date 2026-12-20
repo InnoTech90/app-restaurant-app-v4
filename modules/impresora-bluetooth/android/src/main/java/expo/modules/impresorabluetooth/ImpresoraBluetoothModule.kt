@@ -25,7 +25,6 @@ import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -121,6 +120,15 @@ class ImpresoraBluetoothModule : Module() {
     // Convierte el logo a puntos blancos y negros. null si no se puede leer.
     AsyncFunction("imagen") { ruta: String, anchoMaximo: Int, altoMaximo: Int ->
       convertirImagen(ruta, anchoMaximo, altoMaximo)
+    }
+
+    // Pinta el ticket. Regresa los puntos y, si se pide, un PNG para verlo en pantalla.
+    AsyncFunction("dibujar") { ticket: String, conVista: Boolean ->
+      val dibujo = DibujoTicket.pintar(ticket, conVista)
+      mapOf(
+        "datos" to Base64.encodeToString(dibujo.datos, Base64.NO_WRAP),
+        "vista" to dibujo.vista?.let { DibujoTicket.aPng(it) }
+      )
     }
 
     // Conecta, manda los bytes (en base64) y cierra la conexión.
@@ -314,16 +322,10 @@ class ImpresoraBluetoothModule : Module() {
     for (y in 0 until alto) for (x in 0 until ancho) {
       grises[y * ancho + x] = Color.red(reducido.getPixel(x, y)).toFloat()
     }
-    val bytesPorFila = (ancho + 7) / 8
-    val datos = ByteArray(bytesPorFila * alto)
     val vista = Bitmap.createBitmap(ancho, alto, Bitmap.Config.ARGB_8888)
     for (y in 0 until alto) for (x in 0 until ancho) {
       val i = y * ancho + x
       val negro = grises[i] < 128
-      if (negro) {
-        val b = y * bytesPorFila + x / 8
-        datos[b] = (datos[b].toInt() or (0x80 shr (x % 8))).toByte()
-      }
       vista.setPixel(x, y, if (negro) Color.BLACK else Color.TRANSPARENT)
       val error = grises[i] - if (negro) 0f else 255f
       if (x + 1 < ancho) grises[i + 1] += error * 7 / 16
@@ -333,14 +335,7 @@ class ImpresoraBluetoothModule : Module() {
         if (x + 1 < ancho) grises[i + ancho + 1] += error * 1 / 16
       }
     }
-    val png = ByteArrayOutputStream()
-    vista.compress(Bitmap.CompressFormat.PNG, 100, png)
-    return mapOf(
-      "ancho" to ancho,
-      "alto" to alto,
-      "datos" to Base64.encodeToString(datos, Base64.NO_WRAP),
-      "vista" to "data:image/png;base64," + Base64.encodeToString(png.toByteArray(), Base64.NO_WRAP)
-    )
+    return mapOf("ancho" to ancho, "alto" to alto, "vista" to DibujoTicket.aPng(vista))
   }
 
   private fun luz(p: Int) = 0.299 * Color.red(p) + 0.587 * Color.green(p) + 0.114 * Color.blue(p)

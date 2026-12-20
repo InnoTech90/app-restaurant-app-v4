@@ -1,76 +1,66 @@
-// Traduce renglones de texto a bytes ESC/POS, el lenguaje de las impresoras térmicas.
-import { RAYAS } from './ticketCuenta';
+// Arma lo que entiende la impresora térmica (lenguaje ESC/POS).
+//
+// Normalmente el ticket se manda como IMAGEN: las letras las dibuja Android, así
+// que los acentos y la ñ salen bien en cualquier impresora. Cada marca trae su
+// propia tabla de letras y muchas ignoran la que se les pide; por eso, mandando
+// texto, en algunas salían símbolos raros.
+//
+// El modo "solo texto" es un respaldo: usa la letra de la impresora, sin acentos.
 
-const ESC = 0x1b;
-const GS = 0x1d;
-const FS = 0x1c;
+const ESC = '\x1b';
+const GS = '\x1d';
 
-// Letras en español dentro de la página de códigos PC850.
-const PC850 = {
-    á: 0xa0, é: 0x82, í: 0xa1, ó: 0xa2, ú: 0xa3, ü: 0x81, ñ: 0xa4,
-    Á: 0xb5, É: 0x90, Í: 0xd6, Ó: 0xe0, Ú: 0xe9, Ü: 0x9a, Ñ: 0xa5,
-    '¿': 0xa8, '¡': 0xad, '°': 0xf8, ª: 0xa6, º: 0xa7,
-};
+const INICIO = `${ESC}@${ESC}a\x01`; // reiniciar y centrar
+const dosBytes = (n) => String.fromCharCode(n & 0xff, n >> 8);
+const fin = (puntos) => `${ESC}d\x04${puntos === 576 ? `${GS}VB\x00` : ''}`; // avanzar; 80 mm corta
 
-const SIN_ACENTO = { '¿': ' ', '¡': ' ', '°': ' ', ª: 'a', º: 'o' };
-
-/** Siempre regresa un byte por letra, para no descuadrar las columnas. */
-const byteDeLetra = (letra, acentos) => {
-    const codigo = letra.charCodeAt(0);
-    if (codigo >= 0x20 && codigo < 0x7f) return codigo;
-    if (acentos && PC850[letra]) return PC850[letra];
-    const simple = SIN_ACENTO[letra] ?? letra.normalize('NFD')[0];
-    const codigoSimple = simple.charCodeAt(0);
-    return codigoSimple >= 0x20 && codigoSimple < 0x7f ? codigoSimple : 0x3f; // "?"
-};
-
-const dosBytes = (n) => [n & 0xff, n >> 8];
-
-/** Imagen en blanco y negro: `datos` trae 1 bit por punto, 8 puntos por byte. */
-const imagen = (puntosAncho, puntosAlto, datos) => [
-    GS, 0x76, 0x30, 0, ...dosBytes(Math.ceil(puntosAncho / 8)), ...dosBytes(puntosAlto), ...datos,
-];
-
-const avanzar = (puntos) => [ESC, 0x4a, Math.min(255, puntos)];
-
-const raya = (estilo, puntosAncho) => {
-    const { grosor, aire } = RAYAS[estilo] ?? RAYAS.fina;
-    const trazo = estilo === 'puntos' ? 0xcc : 0xff; // 0xcc = 11001100, punteada
-    const datos = new Array((puntosAncho / 8) * grosor).fill(trazo);
-    return [...avanzar(aire), ...imagen(puntosAncho, grosor, datos), ...avanzar(aire)];
-};
+/** Filas de puntos por bloque: las impresoras baratas tienen poca memoria. */
+const ALTO_BLOQUE = 120;
 
 /**
- * @param {Array} renglones salida de acomodarEnPapel()
- * @param {object} formato salida de crearFormato()
- * @param {{ acentos?: boolean, logo?: {ancho, alto, datos: number[]} }} opciones
- * @returns {number[]}
+ * @param {string} datos 1 bit por punto, 8 puntos por letra (cadena binaria)
+ * @param {{ ancho: number, alto: number }} medidas en puntos
+ * @returns {string} cadena binaria lista para btoa()
  */
-export const renglonesABytes = (renglones, formato, { acentos = true, logo } = {}) => {
-    const bytes = [
-        ESC, 0x40, // reiniciar impresora
-        FS, 0x2e, // salir del modo de caracteres chinos (si no, los acentos salen mal)
-        ESC, 0x74, 2, // página de códigos PC850
-        ESC, 0x61, 1, // centrar el bloque en el papel
-        ESC, 0x4d, 0, // letra normal
-        ESC, 0x33, formato.interlineado,
-    ];
-    for (const renglon of renglones) {
-        if (renglon.tipo === 'espacio') {
-            bytes.push(...avanzar(renglon.puntos));
-        } else if (renglon.tipo === 'raya') {
-            bytes.push(...raya(renglon.estilo, formato.puntos));
-        } else if (renglon.tipo === 'logo') {
-            if (logo) bytes.push(...imagen(logo.ancho, logo.alto, logo.datos));
-        } else {
-            bytes.push(GS, 0x21, ((renglon.ancho - 1) << 4) | (renglon.alto - 1)); // tamaño
-            bytes.push(ESC, 0x45, renglon.negrita ? 1 : 0); // negritas
-            bytes.push(GS, 0x42, renglon.invertido ? 1 : 0); // letra blanca en fondo negro
-            for (const caracter of renglon.texto) bytes.push(byteDeLetra(caracter, acentos));
-            bytes.push(0x0a);
+export const imagenAEscpos = (datos, { ancho, alto }) => {
+    const bytesPorFila = Math.ceil(ancho / 8);
+    let salida = INICIO;
+    for (let y = 0; y < alto; y += ALTO_BLOQUE) {
+        const filas = Math.min(ALTO_BLOQUE, alto - y);
+        salida += `${GS}v0\x00${dosBytes(bytesPorFila)}${dosBytes(filas)}`;
+        salida += datos.slice(y * bytesPorFila, (y + filas) * bytesPorFila);
+    }
+    return salida + fin(ancho);
+};
+
+/** Solo letras que todas las impresoras tienen: á → a, ñ → n, ¿ → nada. */
+const sinAcentos = (texto) =>
+    texto
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f¿¡]/g, '')
+        .replace(/[^\x20-\x7e]/g, ' ');
+
+/** Respaldo: los mismos renglones con la letra de la impresora. */
+export const renglonesATexto = (renglones, formato) => {
+    const columnas = Math.floor(formato.puntos / 12);
+    const raya = (letra) => `${GS}!\x00${ESC}E\x00${letra.repeat(columnas)}\n`;
+    let salida = INICIO;
+    for (const r of renglones) {
+        if (r.tipo === 'raya') salida += raya(r.fuerte ? '=' : '-');
+        else if (r.tipo === 'marco' && r.estilo !== 'simple') salida += raya('=');
+        else if (r.tipo === 'texto') {
+            const [izquierda, centro, derecha] = [r.izquierda, r.centro, r.derecha].map((t) => sinAcentos(t ?? ''));
+            // El doble de ancho solo si ese renglón cabe; si no, solo más alto
+            const mitad = Math.floor(columnas / 2);
+            const ancha = r.anchoLetra >= 20 && `${izquierda}${centro}${derecha}`.length < mitad;
+            const letras = ancha ? mitad : columnas;
+            const texto = centro
+                ? ' '.repeat(Math.max(0, Math.floor((letras - centro.length) / 2))) + centro
+                : izquierda.padEnd(letras - derecha.length) + derecha;
+            const tamano = (ancha ? 0x10 : 0) | (r.anchoLetra > 12 ? 1 : 0);
+            salida += `${GS}!${String.fromCharCode(tamano)}${ESC}E${r.negrita ? '\x01' : '\x00'}`;
+            salida += `${texto.padEnd(letras)}\n`;
         }
     }
-    bytes.push(GS, 0x21, 0, ESC, 0x45, 0, GS, 0x42, 0, ESC, 0x32, ESC, 0x64, 4); // normal y avanzar
-    if (formato.puntos === 576) bytes.push(GS, 0x56, 66, 0); // las de 80 mm cortan el papel
-    return bytes;
+    return `${salida}${GS}!\x00${ESC}E\x00${fin(formato.puntos)}`;
 };

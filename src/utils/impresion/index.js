@@ -6,9 +6,9 @@
 //   imprimirCorte(datos, {...})  corte de ventas, sale en Caja
 //
 // Todas hacen lo mismo: 1) armar las líneas, 2) acomodarlas en el papel,
-// 3) mandarlas. Regresan { ok, sinImpresora?, mensaje? } y nunca lanzan error.
+// 3) dibujarlas y mandarlas. Regresan { ok, sinImpresora?, mensaje? } y nunca lanzan error.
 import { leerConfiguracionTicket, leerPuntosImpresion } from './configuracionTicket';
-import { enviarTickets, normalizarMac, prepararLogo } from './impresora';
+import { enviarTickets, normalizarMac } from './impresora';
 import { acomodarEnPapel, construirLineasCuenta } from './ticketCuenta';
 import {
     construirLineasCorte,
@@ -26,7 +26,7 @@ const fallo = (e) => {
     return { ok: false, mensaje: e?.codigo ? e.message : 'No se pudo imprimir. Intenta de nuevo.' };
 };
 
-const imprimirEnCaja = async (construirLineas) => {
+const imprimirEnCaja = async (construirLineas, { esCuenta = false } = {}) => {
     try {
         const caja = (await leerPuntosImpresion()).find((p) => p.UUID === CAJA);
         if (!normalizarMac(caja?.ID_IMPRESORA)) {
@@ -37,12 +37,9 @@ const imprimirEnCaja = async (construirLineas) => {
             };
         }
         const config = await leerConfiguracionTicket();
-        const renglones = acomodarEnPapel(construirLineas(config), config.formato);
-        const conLogo = renglones.some((r) => r.tipo === 'logo');
-        await enviarTickets(caja.ID_IMPRESORA, [renglones], config.formato, {
-            acentos: config.acentos,
-            logo: conLogo ? await prepararLogo(config.contenido.logo) : null,
-        });
+        const formato = esCuenta ? config.formatoCuenta : config.formato;
+        const renglones = acomodarEnPapel(construirLineas(config), formato);
+        await enviarTickets(caja.ID_IMPRESORA, [renglones], formato, config.contenido.logo);
         return { ok: true };
     } catch (e) {
         return fallo(e);
@@ -57,7 +54,6 @@ export const imprimirPrueba = async (punto) => {
             punto.ID_IMPRESORA,
             [acomodarEnPapel(lineas, config.formato)],
             config.formato,
-            { acentos: config.acentos },
         );
         return { ok: true };
     } catch (e) {
@@ -106,8 +102,8 @@ export const imprimirCuenta = ({
     pagoDividido,
     formatosPago,
 }) =>
-    imprimirEnCaja(({ contenido }) =>
-        construirLineasCuenta({
+    imprimirEnCaja(
+        ({ contenido }) => construirLineasCuenta({
             ...contenido,
             comanda: { folio: comanda?.FICHA, fecha: comanda?.FECHA, nota: comanda?.NOTA },
             mesa: mesa?.NOMBRE,
@@ -123,6 +119,7 @@ export const imprimirCuenta = ({
             pagoDividido,
             formatosPago,
         }),
+        { esCuenta: true },
     );
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -211,7 +208,7 @@ export const imprimirComanda = async ({ comanda, articulos, mesa }) => {
                 ),
             );
             try {
-                await enviarTickets(mac, tickets, config.formato, { acentos: config.acentos });
+                await enviarTickets(mac, tickets, config.formato);
                 gruposMac.forEach((g) => impresos.push(...g.renglones.map((r) => r.ID)));
             } catch (e) {
                 avisos.push(`${gruposMac.map((g) => g.punto.NOMBRE).join(', ')}: ${e.message}`);

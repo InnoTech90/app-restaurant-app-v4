@@ -1,23 +1,22 @@
 // Tickets para el personal: preparación (cocina/barra), prueba y corte de ventas.
 // Usan los mismos tipos de línea que ticketCuenta.js.
-import { dinero, limpiar } from './ticketCuenta';
+import { ESCALAS, dinero, limpiar } from './ticketCuenta';
+
+/** Nombre del punto de impresión en un recuadro, para ubicar el ticket de un vistazo. */
+const nombreDelPunto = (texto) => ({
+    kind: 'marco',
+    estilo: 'recuadro',
+    lineas: [{ kind: 'center', text: texto.toUpperCase(), size: 'xl', bold: true }],
+});
 
 /** Lo que sale al vincular una impresora: a qué punto de impresión pertenece. */
 export const construirLineasPrueba = ({ punto, sucursal } = {}) => [
     { kind: 'center', text: 'Punto de impresión' },
-    { kind: 'space', puntos: 8 },
-    {
-        kind: 'center',
-        text: (limpiar(punto?.NOMBRE) || 'Sin nombre').toUpperCase(),
-        size: 'xl',
-        bold: true,
-        invert: true,
-    },
-    { kind: 'space', puntos: 10 },
+    nombreDelPunto(limpiar(punto?.NOMBRE) || 'Sin nombre'),
     ...(limpiar(sucursal) ? [{ kind: 'center', text: sucursal, bold: true }] : []),
     { kind: 'center', text: 'Impresora conectada' },
-    { kind: 'sep', estilo: 'puntos' },
-    { kind: 'center', text: 'á é í ó ú ñ Ñ ¿ ¡' },
+    { kind: 'sep', ligera: true },
+    { kind: 'center', text: 'áéíóú ÁÉÍÓÚ ñÑ üÜ ¿? ¡!' },
 ];
 
 // Tamaño de letra elegido en Configuraciones → cómo salen los artículos.
@@ -36,14 +35,7 @@ export const construirLineasPreparacion = ({
 }) => {
     const reimpresion = Number(comanda?.CONT_IMPRESO) || 0;
     const lineas = [
-        {
-            kind: 'center',
-            text: (limpiar(punto?.NOMBRE) || 'Preparación').toUpperCase(),
-            size: 'xl',
-            bold: true,
-            invert: true,
-        },
-        { kind: 'space', puntos: 10 },
+        nombreDelPunto(limpiar(punto?.NOMBRE) || 'Preparación'),
         { kind: 'center', text: `Mesa ${limpiar(mesa?.NOMBRE) || '-'}`, size: 'xl', bold: true },
         {
             kind: 'pair',
@@ -51,15 +43,15 @@ export const construirLineasPreparacion = ({
             right: `Ficha ${comanda?.FICHA ?? '-'}`,
         },
         ...(reimpresion > 0 ? [{ kind: 'left', text: `Impresión ${reimpresion + 1}`, bold: true }] : []),
-        { kind: 'sep', estilo: 'gruesa' },
+        { kind: 'sep', fuerte: true },
     ];
 
     const sangria = Math.max(2, ...articulos.map((r) => String(r.CANTIDAD ?? 1).length)) + 1;
-    // Los detalles van con letra normal: si el artículo es ancho, su sangría ocupa el doble
-    const margen = letra === 'grande' ? sangria * 2 : sangria;
+    // Los detalles van con letra normal: su sangría se ajusta a la del artículo
+    const margen = Math.ceil(sangria * (ESCALAS[TAMANO_ARTICULO[letra]] ?? 1));
     const detalle = { indent: margen + 2 };
     articulos.forEach((renglon, i) => {
-        if (i > 0) lineas.push({ kind: 'sep', estilo: 'puntos' });
+        if (i > 0) lineas.push({ kind: 'sep', ligera: true });
         lineas.push({
             kind: 'left',
             text: limpiar(renglon.articulo?.NOMBRE ?? renglon.articulo?.NOMBRE_CORTO) || '---',
@@ -101,7 +93,7 @@ export const construirLineasPreparacion = ({
 
     const piezas = articulos.reduce((suma, r) => suma + (Number(r.CANTIDAD) || 1), 0);
     lineas.push(
-        { kind: 'sep', estilo: 'gruesa' },
+        { kind: 'sep', fuerte: true },
         { kind: 'pair', left: 'Total de artículos', right: String(piezas), bold: true },
     );
     return lineas;
@@ -113,9 +105,9 @@ export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = 
     const lineas = [];
     const titulo = (text) =>
         lineas.push(
-            { kind: 'space', puntos: 14 },
-            { kind: 'center', text, bold: true, invert: true },
-            { kind: 'space', puntos: 6 },
+            { kind: 'space', veces: 1.5 },
+            { kind: 'left', text, bold: true, size: 'lg' },
+            { kind: 'sep', ligera: true },
         );
     const par = (left, right) => lineas.push({ kind: 'pair', left, right });
 
@@ -137,7 +129,7 @@ export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = 
         totalCategorias += Number(cat.TOTAL_VENDIDO) || 0;
     }
     lineas.push(
-        { kind: 'sep', estilo: 'puntos' },
+        { kind: 'sep', ligera: true },
         { kind: 'pair', left: 'TOTAL', right: dinero(totalCategorias), bold: true },
     );
 
@@ -160,7 +152,7 @@ export const construirLineasCorte = (datos, { detallado = false, fecha = '' } = 
     par('Total efectivo', dinero(totalEfectivo));
     par('Total en caja', dinero(apertura + (Number(totalEfectivo) || 0)));
     lineas.push(
-        { kind: 'sep', estilo: 'gruesa' },
+        { kind: 'sep', fuerte: true },
         {
             kind: 'pair',
             left: 'TOTAL GENERAL',

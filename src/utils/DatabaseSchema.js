@@ -373,7 +373,7 @@ export const DatabaseSchema = {
           BIENVENIDA_INICIO_DIA INTEGER DEFAULT 1,
           NIP INTEGER,
           PAPEL_MM INTEGER DEFAULT 58,
-          IMPRIMIR_ACENTOS INTEGER DEFAULT 1
+          IMPRIMIR_SOLO_TEXTO INTEGER DEFAULT 0
         )
       `,
       dependencies: ["TAMAÑO_FUENTES", "FORMATO_PAGO", "SUCURSAL"],
