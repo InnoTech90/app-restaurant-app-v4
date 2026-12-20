@@ -97,6 +97,40 @@ export default class PedidoEnLineaDatabase {
     });
   }
 
+  /**
+   * Pedido rechazado: queda como venta cancelada (igual que cancelar una mesa),
+   * con lo que pidió el cliente. Si ya tenía comanda en este dispositivo, la
+   * cancela; si ya estaba cerrada (cobrada o cancelada), no la toca.
+   * @returns {number|null} ID de la comanda cancelada
+   */
+  static async registrarRechazado(order, nota) {
+    const { idComanda, cerrada } = await PedidoEnLineaDatabase.abrirComanda(order);
+    if (cerrada) return null;
+    await withDb("PedidoEnLinea.registrarRechazado", async (db) => {
+      const totales = await db.getFirstAsync(
+        `SELECT
+           COALESCE(SUM(COALESCE(SUBTOTAL, TOTAL, 0)), 0) AS SUBTOTAL,
+           COALESCE(SUM(COALESCE(TOTAL, 0)), 0) AS TOTAL
+         FROM COMANDA_ARTICULO
+         WHERE ID_COMANDA = ?`,
+        [idComanda],
+      );
+      await db.runAsync(
+        `UPDATE COMANDA SET
+           ESTATUS = 2,
+           ACTIVO = 0,
+           SINCRONIZADO = 0,
+           FECHA_CIERRE = CURRENT_TIMESTAMP,
+           SUBTOTAL = ?,
+           TOTAL = ?,
+           NOTA = ?
+         WHERE ID = ?`,
+        [aNumero(totales?.SUBTOTAL), aNumero(totales?.TOTAL), nota, idComanda],
+      );
+    });
+    return idComanda;
+  }
+
   /** Comandas abiertas de pedidos en línea y las de los pedidos indicados. */
   static async getComandas(idsPedidos = []) {
     return withDb("PedidoEnLinea.getComandas", (db) =>

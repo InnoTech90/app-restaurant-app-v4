@@ -21,6 +21,8 @@ import {
 } from "../../../utils/ConeccionAInternet/ConeccionAInternet";
 import { confirmarAviso, mostrarAviso } from "../../../utils/avisoModal";
 import { aplicarPedido } from "../../../utils/digitalOrders/badgeStore";
+import { notaDeVenta } from "../../../utils/digitalOrders/comandaPedido";
+import { subirVentasPendientes } from "../../../utils/http/subirVentasPendientes";
 import { subscribeDigitalOrders } from "../../../utils/digitalOrders/socket";
 import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { color } from "../../../utils/theme";
@@ -173,6 +175,12 @@ export default function PedidoEnLinea() {
       if (!ok) return;
       await ejecutar(order, accion, async () => {
         await cambiarEstatus(order, "cancelled");
+        // Queda en Ventas como cancelada y se sube sola si hay internet
+        await PedidoEnLineaDatabase.registrarRechazado(
+          order,
+          notaDeVenta(order, "Rechazado"),
+        );
+        subirVentasPendientes();
         await cargar();
       });
       return;
