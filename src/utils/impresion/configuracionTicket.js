@@ -1,5 +1,5 @@
 // Junta todo lo que define cómo sale un ticket:
-//  - del panel (Sucursal → Ticket): datos del negocio, mensaje, qué se muestra y diseño
+//  - del panel (Sucursal → Ticket): datos del negocio, mensaje y si se muestran logo, razón social y RFC
 //  - de esta tablet (Configuraciones → Impresión): letra de la comanda, papel y modo solo texto
 import { withDb } from '../db';
 import { logoUsable } from '../logoSucursal';
@@ -34,7 +34,6 @@ export const leerConfiguracionTicket = () =>
         const opciones = leerJson(sucursal?.TICKET_OPCIONES);
         const medidas = {
             papel,
-            diseno: opciones.design,
             soloTexto: Number(config?.IMPRIMIR_SOLO_TEXTO) === 1,
         };
         return {

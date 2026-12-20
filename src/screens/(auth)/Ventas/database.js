@@ -315,6 +315,20 @@ export default class VentasDatabase {
    * Comandas finalizadas (Pagadas = 1 o Canceladas = 2) que aún NO están sincronizadas,
    * con todos sus artículos y complementos.
    */
+  /** IDs de las ventas cerradas (pagadas o canceladas) que faltan por subir. */
+  static async getIdsVentasPendientes() {
+    return withDb("Ventas.getIdsVentasPendientes", async (db) => {
+      const filas = await db.getAllAsync(
+        `SELECT ID FROM COMANDA
+         WHERE ACTIVO = 0
+           AND (ESTATUS = 1 OR ESTATUS = 2)
+           AND (SINCRONIZADO IS NULL OR SINCRONIZADO = 0)
+         ORDER BY ID ASC`,
+      );
+      return filas.map((f) => f.ID);
+    });
+  }
+
   static async getVentasParaSincronizar() {
     return withDb("Ventas.getVentasParaSincronizar", async (db) => {
       const comandas = await db.getAllAsync(

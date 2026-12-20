@@ -25,6 +25,7 @@ import {
   reiniciarAvisoDispositivo,
   verificarSesionDispositivo,
 } from "../../utils/http/sesionDispositivo";
+import { iniciarSubidaAutomaticaVentas } from "../../utils/http/subirVentasPendientes";
 import AlertaPedidoEnLinea from "../../components/Molecules/AlertaPedidoEnLinea/AlertaPedidoEnLinea";
 import AuthHeader from "../../components/Molecules/AuthHeader/AuthHeader";
 import NipModal from "../../components/Molecules/NipModal/NipModal";
@@ -481,6 +482,8 @@ export default function AuthLayout() {
     );
 
     verificarSesionDispositivo();
+    // Ventas pagadas y canceladas suben solas en cuanto hay internet
+    const detenerSubidaVentas = iniciarSubidaAutomaticaVentas();
     const intervalo = setInterval(
       verificarSesionDispositivo,
       INTERVALO_REVISION_DISPOSITIVO_MS,
@@ -493,6 +496,7 @@ export default function AuthLayout() {
       sub.remove();
       clearInterval(intervalo);
       subApp.remove();
+      detenerSubidaVentas();
     };
   }, [contextoAutenticacion?.autenticado]);
 

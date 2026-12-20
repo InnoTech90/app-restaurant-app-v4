@@ -10,79 +10,23 @@
 // Las impresoras térmicas miden en puntos (8 por milímetro).
 const PUNTOS_POR_PAPEL = { 58: 384, 80: 576 };
 
-/** Aspecto del ticket que el dueño elige en el panel. El primer valor es el inicial. */
-export const OPCIONES_DISENO = [
-    {
-        id: 'lineSpacing',
-        texto: 'Separación entre renglones',
-        valores: { normal: 'Normal', compacta: 'Compacta', amplia: 'Amplia', muyAmplia: 'Muy amplia' },
-    },
-    {
-        id: 'sectionSpacing',
-        texto: 'Separación entre secciones',
-        valores: { normal: 'Normal', compacta: 'Compacta', amplia: 'Amplia', muyAmplia: 'Muy amplia' },
-    },
-    {
-        id: 'textSize',
-        texto: 'Tamaño de letra',
-        valores: { normal: 'Normal', pequena: 'Pequeña', grande: 'Grande' },
-    },
-    {
-        id: 'fontFamily',
-        texto: 'Tipo de letra',
-        valores: { moderna: 'Moderna', clasica: 'Clásica (máquina de escribir)' },
-    },
-    {
-        id: 'nameSize',
-        texto: 'Nombre del negocio',
-        valores: { muyGrande: 'Muy grande', grande: 'Grande', normal: 'Normal' },
-    },
-    {
-        id: 'logoSize',
-        texto: 'Tamaño del logo',
-        valores: { mediano: 'Mediano', chico: 'Chico', grande: 'Grande' },
-    },
-    {
-        id: 'headerAlign',
-        texto: 'Encabezado',
-        valores: { centro: 'Centrado', izquierda: 'A la izquierda' },
-    },
-    {
-        id: 'separator',
-        texto: 'Líneas separadoras',
-        valores: {
-            continua: 'Continua',
-            doble: 'Doble',
-            guiones: 'Guiones',
-            puntos: 'Puntos',
-            ninguna: 'Sin líneas',
-        },
-    },
-    {
-        id: 'totalStyle',
-        texto: 'Total',
-        valores: { lineas: 'Entre líneas', recuadro: 'En un recuadro', simple: 'Solo letra grande' },
-    },
-    {
-        id: 'itemStyle',
-        texto: 'Nombre de los productos',
-        valores: { negrita: 'En negrita', normal: 'Normal' },
-    },
-    {
-        id: 'itemSeparator',
-        texto: 'Entre productos',
-        valores: { espacio: 'Solo espacio', linea: 'Línea de puntos' },
-    },
-];
-
-/** Completa el diseño con los valores iniciales y descarta los que no existan. */
-export const normalizarDiseno = (guardado) =>
-    Object.fromEntries(
-        OPCIONES_DISENO.map(({ id, valores }) => {
-            const nombres = Object.keys(valores);
-            return [id, nombres.includes(guardado?.[id]) ? guardado[id] : nombres[0]];
-        }),
-    );
+/**
+ * Diseño único del ticket. Desde el 2026-12-20 ya no se elige en el panel: cualquier
+ * `design` guardado antes en `ticketSettings` se ignora.
+ */
+const DISENO = {
+    lineSpacing: 'normal',
+    sectionSpacing: 'normal',
+    textSize: 'normal',
+    fontFamily: 'moderna',
+    nameSize: 'muyGrande',
+    logoSize: 'mediano',
+    headerAlign: 'centro',
+    separator: 'continua',
+    totalStyle: 'lineas',
+    itemStyle: 'negrita',
+    itemSeparator: 'espacio',
+};
 
 // Medidas en puntos de cada opción
 const ENTRE_RENGLONES = { compacta: 4, normal: 12, amplia: 20, muyAmplia: 30 };
@@ -100,11 +44,11 @@ export const ESCALAS = { lg: 1.35, xl: 1.75, '2x': 2 };
 
 /**
  * Medidas con las que se arma un ticket.
- * `esCuenta`: solo la cuenta usa el tamaño de letra del panel; la comanda tiene el suyo.
+ * `esCuenta`: la cuenta usa la letra del diseño; la comanda tiene la suya.
  * `soloTexto`: modo de respaldo, la impresora usa su propia letra.
  */
-export const crearFormato = ({ papel = 58, diseno, esCuenta = false, soloTexto = false } = {}) => {
-    const d = normalizarDiseno(diseno);
+export const crearFormato = ({ papel = 58, esCuenta = false, soloTexto = false } = {}) => {
+    const d = DISENO;
     return {
         puntos: PUNTOS_POR_PAPEL[papel] ?? PUNTOS_POR_PAPEL[58],
         anchoLetra: esCuenta && !soloTexto ? ANCHO_LETRA[d.textSize] : ANCHO_LETRA.normal,
@@ -120,24 +64,18 @@ export const crearFormato = ({ papel = 58, diseno, esCuenta = false, soloTexto =
 
 export const MENSAJE_DESPEDIDA = '¡Gracias por su preferencia!';
 
-/** Datos que el dueño puede mostrar u ocultar desde el panel (Sucursal → Ticket). */
+/**
+ * Lo único que el dueño puede mostrar u ocultar desde el panel (Sucursal → Ticket).
+ * Todo lo demás (sucursal, dirección, teléfono, WhatsApp, folio, forma de pago, cliente,
+ * nota, total de artículos y apprestaurants.com) sale siempre que tenga datos.
+ */
 export const OPCIONES_TICKET = [
     { id: 'showLogo', texto: 'Logo', inicial: true },
-    { id: 'showBranchName', texto: 'Nombre de la sucursal', inicial: true },
     { id: 'showCompanyName', texto: 'Razón social', inicial: false },
     { id: 'showRfc', texto: 'RFC', inicial: false },
-    { id: 'showAddress', texto: 'Dirección', inicial: true },
-    { id: 'showPhone', texto: 'Teléfono', inicial: true },
-    { id: 'showWhatsapp', texto: 'WhatsApp', inicial: false },
-    { id: 'showFolio', texto: 'Folio', inicial: true },
-    { id: 'showPaymentMethod', texto: 'Forma de pago', inicial: true },
-    { id: 'showCustomer', texto: 'Datos del cliente', inicial: true },
-    { id: 'showNote', texto: 'Nota de la comanda', inicial: true },
-    { id: 'showItemCount', texto: 'Total de artículos', inicial: true },
-    { id: 'showWebsite', texto: 'apprestaurants.com al final', inicial: true },
 ];
 
-/** Completa con los valores iniciales lo que no esté configurado. */
+/** Completa con los valores iniciales lo que no esté configurado y descarta lo demás. */
 export const normalizarOpcionesTicket = (guardadas) =>
     Object.fromEntries(
         OPCIONES_TICKET.map(({ id, inicial }) => [
@@ -194,7 +132,7 @@ export const construirLineasCuenta = ({
     opciones,
 }) => {
     const ver = normalizarOpcionesTicket(opciones);
-    const diseno = normalizarDiseno(opciones?.design);
+    const diseno = DISENO;
     const lineas = [];
     const raya = (extra) => lineas.push({ kind: 'sep', ...extra });
     const aire = (veces) => lineas.push({ kind: 'space', veces });
@@ -215,18 +153,17 @@ export const construirLineasCuenta = ({
     }
     encabezado(negocio?.nombre, { size: TAMANO_NOMBRE[diseno.nameSize], bold: true });
     aire(0.3);
-    if (ver.showBranchName) encabezado(sucursal?.nombre, { bold: true });
+    encabezado(sucursal?.nombre, { bold: true });
     if (ver.showCompanyName) encabezado(negocio?.razonSocial);
     if (ver.showRfc && limpiar(negocio?.rfc)) encabezado(`RFC ${limpiar(negocio.rfc)}`);
-    if (ver.showAddress) encabezado(sucursal?.direccion);
-    if (ver.showPhone && limpiar(sucursal?.telefono)) encabezado(`Tel. ${limpiar(sucursal.telefono)}`);
-    if (ver.showWhatsapp && limpiar(sucursal?.whatsapp)) encabezado(`WhatsApp ${limpiar(sucursal.whatsapp)}`);
+    encabezado(sucursal?.direccion);
+    if (limpiar(sucursal?.telefono)) encabezado(`Tel. ${limpiar(sucursal.telefono)}`);
+    if (limpiar(sucursal?.whatsapp)) encabezado(`WhatsApp ${limpiar(sucursal.whatsapp)}`);
     raya({ fuerte: true });
 
     // Datos de la comanda
     const textoMesa = limpiar(lugar) || `Mesa ${limpiar(mesa) || '-'}`;
-    if (ver.showFolio) par(textoMesa, `Folio ${comanda?.folio ?? '-'}`, { size: 'lg', bold: true });
-    else izquierda(textoMesa, { size: 'lg', bold: true });
+    par(textoMesa, `Folio ${comanda?.folio ?? '-'}`, { size: 'lg', bold: true });
     izquierda(comanda?.fecha);
     raya();
 
@@ -252,9 +189,7 @@ export const construirLineasCuenta = ({
     raya();
 
     // Totales (los que están en cero no se imprimen)
-    if (ver.showItemCount) {
-        par('Artículos', String(articulos.reduce((suma, a) => suma + (Number(a.cantidad) || 0), 0)));
-    }
+    par('Artículos', String(articulos.reduce((suma, a) => suma + (Number(a.cantidad) || 0), 0)));
     monto('Subtotal', totales.subtotal);
     if (totales.impuestos > 0) monto('Impuestos', totales.impuestos);
     if (totales.descuento > 0) par('Descuento', `-${dinero(totales.descuento)}`);
@@ -268,9 +203,7 @@ export const construirLineasCuenta = ({
 
     // Pago
     const dividida = pagoDividido.length > 0;
-    if (ver.showPaymentMethod) {
-        par('Forma de pago', dividida ? 'Dividido' : limpiar(metodoPago) || '-');
-    }
+    par('Forma de pago', dividida ? 'Dividido' : limpiar(metodoPago) || '-');
     if (dividida) {
         pagoDividido.forEach((pago, i) => {
             const metodo = formatosPago.find((f) => String(f.ID ?? f.value) === String(pago.FORMA_PAGO));
@@ -281,7 +214,7 @@ export const construirLineasCuenta = ({
         monto('Cambio', totales.cambio, { bold: true });
     }
 
-    if (ver.showCustomer && cliente) {
+    if (cliente) {
         const datos = [cliente.direccion, cliente.telefono && `Tel. ${limpiar(cliente.telefono)}`, cliente.referencia];
         if ([cliente.nombre, ...datos].some((d) => limpiar(d))) {
             raya({ ligera: true });
@@ -290,7 +223,7 @@ export const construirLineasCuenta = ({
         }
     }
 
-    if (ver.showNote && limpiar(comanda?.nota)) {
+    if (limpiar(comanda?.nota)) {
         raya({ ligera: true });
         izquierda(`Nota: ${comanda.nota}`);
     }
@@ -299,10 +232,8 @@ export const construirLineasCuenta = ({
     raya({ fuerte: true });
     const despedida = limpiar(mensaje) ? String(mensaje) : MENSAJE_DESPEDIDA;
     despedida.split(/\r?\n/).forEach((parte) => centro(parte, { bold: true }));
-    if (ver.showWebsite) {
-        aire(0.5);
-        centro('apprestaurants.com');
-    }
+    aire(0.5);
+    centro('apprestaurants.com');
 
     return lineas;
 };

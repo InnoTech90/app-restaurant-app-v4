@@ -36,6 +36,7 @@ import {
   pedidoDeComanda,
 } from "../../../../utils/digitalOrders/comandaPedido";
 import { cancelarPedido } from "../../PedidoEnLinea/flujo";
+import { subirVentasPendientes } from "../../../../utils/http/subirVentasPendientes";
 
 // Comanda de una mesa (`comanda` + `id_mesa`) o de un pedido en línea
 // (`id_comanda`): el pedido sigue el mismo proceso, pero sus artículos no se
@@ -271,6 +272,7 @@ const Ticket = () => {
         await Database.actualizarNota(comanda.ID, notaDeVenta(pedido, nota));
       }
       await Database.cancelarComanda(comanda.ID);
+      subirVentasPendientes(); // la cancelación también sube sola si hay internet
       if (esPedido) router.dismissTo("/PedidoEnLinea");
       else router.replace("/Inicio");
     } catch (e) {

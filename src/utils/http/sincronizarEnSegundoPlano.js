@@ -14,8 +14,9 @@ export const SINCRONIZACION_AUTOMATICA_EVENT = "sincronizacion:automatica";
  * Regla de sincronización de la app:
  *  - Todo se guarda primero en la base local.
  *  - Si HAY internet al guardar, se sube al servidor en segundo plano.
- *  - Si NO hay internet (o el envío falla), queda pendiente en local y NO se
- *    reintenta solo: el encargado lo sube con el botón "Sincronizar".
+ *  - Si NO hay internet (o el envío falla), queda pendiente en local. Las ventas
+ *    (pagadas y canceladas) se reintentan solas al volver la conexión
+ *    (subirVentasPendientes.js); lo demás se sube con su botón "Sincronizar".
  */
 export const sincronizarEnSegundoPlano = (
   tarea,

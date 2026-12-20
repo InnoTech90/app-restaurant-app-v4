@@ -40,6 +40,7 @@ import { autorizarSeccion } from "../../../../utils/sectionAccess";
 import { mostrarAviso } from "../../../../utils/avisoModal";
 import { gb } from "../../../globalStyles";
 import { integracionVentas } from "../../Ventas/integracion";
+import { subirVentasPendientes } from "../../../../utils/http/subirVentasPendientes";
 import { integracionClientes } from "../../Clientes/integracion";
 import ConfiguracionesDatabase from "../../Configuraciones/database";
 import Database from "./database";
@@ -187,6 +188,7 @@ const Pago = () => {
         await guardarNotaDeVenta();
       }
       await Database.cancelarComanda(comanda.ID);
+      subirVentasPendientes(); // la cancelación también sube sola si hay internet
       await AsyncStorage.multiRemove([
         `pago_monto_${comanda.ID}`,
         `pago_metodo_${comanda.ID}`,
@@ -498,18 +500,17 @@ const Pago = () => {
       }
 
       // Con internet se sube en segundo plano; sin internet queda pendiente
-      // hasta que el encargado sincronice desde Ventas.
+      // y se sube sola al volver la conexión (subirVentasPendientes).
       sincronizarSiHayInternet(
         () =>
           integracionVentas.sincronizarVentas([comandaId], {
             devolverVentas: false,
-            soloPagadas: true,
           }),
         {
           modulo: "ventas",
           titulo: "Sincronización",
           mensajeFallo:
-            "La venta se guardó, pero no se pudo conectar con el servidor. Súbela desde Ventas con Sincronizar.",
+            "La venta se guardó, pero no se pudo conectar con el servidor. Se subirá sola en cuanto haya conexión.",
         },
       );
 
