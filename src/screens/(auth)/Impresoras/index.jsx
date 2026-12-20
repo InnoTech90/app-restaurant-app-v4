@@ -178,6 +178,7 @@ const Impresoras = () => {
   const [foundDevices, setFoundDevices] = useState([]);
   const [conectando, setConectando] = useState(false);
   const [olvidando, setOlvidando] = useState(false);
+  const [yaBusco, setYaBusco] = useState(false);
   const [enviandoPruebaId, setEnviandoPruebaId] = useState(null);
   const puntoSeleccionadoRef = useRef(null);
 
@@ -278,11 +279,9 @@ const Impresoras = () => {
     setModalBT(true);
     setFoundDevices([]);
     setPairedDevices([]);
+    setYaBusco(false);
     try {
-      const emparejadas = await listarEmparejadas();
-      setPairedDevices(emparejadas);
-      // Sin ninguna lista para usar, se busca de una vez.
-      if (emparejadas.length === 0) await buscarImpresoras();
+      setPairedDevices(await listarEmparejadas());
     } catch (e) {
       mostrarAviso({ type: "warning", title: "Bluetooth", message: e.message });
     }
@@ -295,6 +294,7 @@ const Impresoras = () => {
     try {
       setPairedDevices(await listarEmparejadas());
       setFoundDevices(await buscarCercanas());
+      setYaBusco(true);
     } catch (e) {
       mostrarAviso({ type: "warning", title: "Bluetooth", message: e.message });
     } finally {
@@ -386,14 +386,14 @@ const Impresoras = () => {
     try {
       await olvidar(device.address);
       await Database.quitarImpresora(device.address);
+      // No se busca aquí: así se pueden olvidar varias seguidas.
+      setPairedDevices((lista) => lista.filter((d) => d.address !== device.address));
       await cargarPuntos({ mostrarLoader: false });
     } catch (e) {
       mostrarAviso({ type: "warning", title: "No se pudo olvidar", message: e.message });
-      return;
     } finally {
       setOlvidando(false);
     }
-    await buscarImpresoras();
   };
 
   // ── Desvincular ──────────────────────────────────────────────────────────
@@ -533,9 +533,9 @@ const Impresoras = () => {
 
           {!escaneando && sinImpresoras && (
             <Text style={s.noDevicesText}>
-              No se encontraron impresoras.{"\n"}
-              Enciende la impresora, acércala y vuelve a buscar. Si otro teléfono
-              o tablet la está usando, puede no aparecer.
+              {yaBusco
+                ? "No se encontraron impresoras.\nEnciende la impresora, acércala y vuelve a buscar. Si otro teléfono o tablet la está usando, puede no aparecer."
+                : "No hay impresoras emparejadas.\nEnciende la impresora y pulsa Buscar impresoras."}
             </Text>
           )}
 
