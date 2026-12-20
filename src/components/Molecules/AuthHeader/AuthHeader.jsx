@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AppState,
   DeviceEventEmitter,
-  Pressable,
   StatusBar,
   Text,
   View,
@@ -17,8 +16,8 @@ import {
   AUTH_HEADER_REFRESH_EVENT,
   AUTH_HEADER_TITLE_KEY,
 } from "../../../utils/authHeaderTitle";
-import { useDigitalOrdersBadge } from "../../../utils/digitalOrders/badgeStore";
 import ButtonMesas from "../../atoms/ButtonMesas/ButtonMesas";
+import CampanaPedidos from "../CampanaPedidos/CampanaPedidos";
 import { s } from "./styles";
 import { getDb } from "../../../utils/db";
 
@@ -54,7 +53,6 @@ const AuthHeader = ({ navigation, route, options }) => {
     };
   }, []);
   const pathname = usePathname();
-  const pendingOrders = useDigitalOrdersBadge();
   const tituloBase = options?.title
     ? options.title.toUpperCase()
     : pathname.replace("/", "").toUpperCase() || "INICIO";
@@ -132,17 +130,9 @@ const AuthHeader = ({ navigation, route, options }) => {
         </View>
 
         <View style={s.rightActions}>
-          {pendingOrders > 0 ? (
-            <Pressable
-              style={s.ordersBadgeBtn}
-              onPress={() => navigation.navigate("PedidoEnLinea/index")}
-              hitSlop={8}
-            >
-              <Text style={s.ordersBadgeText}>
-                {pendingOrders > 9 ? "9+" : String(pendingOrders)}
-              </Text>
-            </Pressable>
-          ) : null}
+          <CampanaPedidos
+            onVerPedidos={() => navigation.navigate("PedidoEnLinea/index")}
+          />
           <ButtonMesas variante="sobreColor" />
         </View>
       </View>

@@ -1,14 +1,12 @@
 import { Image } from "expo-image";
 import { useCallback, useEffect, useState } from "react";
-import { DeviceEventEmitter, Pressable, Text, View } from "react-native";
+import { DeviceEventEmitter, Pressable, View } from "react-native";
 import { SUCURSAL_INFO_UPDATED_EVENT } from "../../../screens/(auth)/PantallaDeCarga/database";
 import { getDb } from "../../../utils/db";
 import { logoUsable } from "../../../utils/logoSucursal";
-import { useDigitalOrdersBadge } from "../../../utils/digitalOrders/badgeStore";
 import { s } from "./styles";
 
 const DrawerButton = ({ onPress, style }) => {
-  const pendingCount = useDigitalOrdersBadge();
   const [logoUri, setLogoUri] = useState("");
 
   const cargarLogo = useCallback(async () => {
@@ -54,13 +52,6 @@ const DrawerButton = ({ onPress, style }) => {
           cachePolicy="none"
           onError={() => setLogoUri("")}
         />
-        {pendingCount > 0 ? (
-          <View style={s.badge}>
-            <Text style={s.badgeText}>
-              {pendingCount > 9 ? "9+" : String(pendingCount)}
-            </Text>
-          </View>
-        ) : null}
       </Pressable>
     </View>
   );

@@ -134,32 +134,41 @@ const PrinterCard = ({
 // ─────────────────────────────────────────────────────────────────────────────
 const DeviceItem = ({ device, puntos = [], onConnect, onForget, ocupado }) => (
   <View style={s.deviceItem}>
-    <View style={s.deviceIconBox}>
-      <Ionicons name="print" size={normalize(18)} color={gb.blue550} />
+    <View style={s.deviceRow}>
+      <View style={s.deviceIconBox}>
+        <Ionicons name="print" size={normalize(18)} color={gb.blue550} />
+      </View>
+      <View style={s.deviceInfo}>
+        <Text style={s.deviceName} numberOfLines={2}>
+          {device.name || "Impresora sin nombre"}
+        </Text>
+        <Text style={s.deviceAddress} numberOfLines={1}>
+          {device.address}
+        </Text>
+        {puntos.length > 0 && (
+          <Text style={s.deviceUso}>En uso: {puntos.join(", ")}</Text>
+        )}
+      </View>
     </View>
-    <View style={s.deviceInfo}>
-      <Text style={s.deviceName}>{device.name || "Impresora sin nombre"}</Text>
-      <Text style={s.deviceAddress}>{device.address}</Text>
-      {puntos.length > 0 && (
-        <Text style={s.deviceUso}>En uso: {puntos.join(", ")}</Text>
+    {/* Botones en su propia fila: al lado dejaban el nombre sin espacio. */}
+    <View style={s.deviceActions}>
+      {onForget && (
+        <Pressable
+          style={[s.deviceBtn, s.deviceForgetBtn, ocupado && { opacity: 0.5 }]}
+          onPress={() => onForget(device)}
+          disabled={ocupado}
+        >
+          <Text style={s.deviceForgetText}>Olvidar</Text>
+        </Pressable>
       )}
-    </View>
-    {onForget && (
       <Pressable
-        style={[s.deviceForgetBtn, ocupado && { opacity: 0.5 }]}
-        onPress={() => onForget(device)}
+        style={[s.deviceBtn, s.deviceConnectBtn, ocupado && { opacity: 0.5 }]}
+        onPress={() => onConnect(device)}
         disabled={ocupado}
       >
-        <Text style={s.deviceForgetText}>Olvidar</Text>
+        <Text style={s.deviceConnectText}>Vincular</Text>
       </Pressable>
-    )}
-    <Pressable
-      style={[s.deviceConnectBtn, ocupado && { opacity: 0.5 }]}
-      onPress={() => onConnect(device)}
-      disabled={ocupado}
-    >
-      <Text style={s.deviceConnectText}>Vincular</Text>
-    </Pressable>
+    </View>
   </View>
 );
 

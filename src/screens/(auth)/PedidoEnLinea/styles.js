@@ -2,136 +2,129 @@ import { StyleSheet } from "react-native";
 import {
   contentPaddingH,
   isTablet,
+  listColumns,
   normalize,
 } from "../../../utils/funcionesMaquetado/responsiveWH";
-import { gb } from "../../globalStyles";
+import { color, font, radius, space } from "../../../utils/theme";
 
-import { color as tema } from "../../../utils/theme";
+const MARGEN = contentPaddingH + normalize(isTablet ? 16 : 12);
+
 export const s = StyleSheet.create({
+  pantalla: {
+    flex: 1,
+    backgroundColor: color.background,
+  },
   header: {
     width: "100%",
     height: normalize(isTablet ? 56 : 50),
-    paddingHorizontal: isTablet
-      ? contentPaddingH + normalize(16)
-      : normalize(10),
+    paddingHorizontal: MARGEN,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
   headerTitle: {
-    color: tema.text,
-    fontSize: normalize(isTablet ? 20 : 18),
-    fontWeight: "bold",
+    color: color.title,
+    fontSize: font.lg,
+    fontWeight: font.bold,
   },
-  body: {
-    flex: 1,
-    backgroundColor: gb.gray100,
+  refrescar: {
+    width: normalize(40),
+    height: normalize(40),
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.primarySoft,
   },
-  filters: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: normalize(8),
-    paddingHorizontal: normalize(14),
-    paddingVertical: normalize(10),
-    backgroundColor: tema.surface,
+  filtrosBarra: {
+    backgroundColor: color.surface,
     borderBottomWidth: 1,
-    borderBottomColor: gb.gray200,
+    borderBottomColor: color.border,
   },
-  filterChip: {
-    paddingHorizontal: normalize(12),
-    paddingVertical: normalize(7),
-    borderRadius: normalize(999),
-    backgroundColor: gb.gray100,
+  filtros: {
+    gap: space.sm,
+    paddingHorizontal: MARGEN,
+    paddingVertical: space.md,
+  },
+  filtro: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.xs,
+    minHeight: normalize(38),
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: color.background,
     borderWidth: 1,
-    borderColor: gb.gray200,
+    borderColor: color.border,
   },
-  filterChipActive: {
-    backgroundColor: "#1F3A8A",
-    borderColor: "#1F3A8A",
+  filtroActivo: {
+    backgroundColor: color.primaryDark,
+    borderColor: color.primaryDark,
   },
-  filterChipText: {
-    color: gb.gray700,
-    fontSize: normalize(12),
-    fontWeight: "600",
+  filtroTexto: {
+    color: color.textSecondary,
+    fontSize: font.sm,
+    fontWeight: font.semibold,
   },
-  filterChipTextActive: {
-    color: "white",
+  filtroTextoActivo: {
+    color: color.textOnPrimary,
+  },
+  conteo: {
+    minWidth: normalize(20),
+    height: normalize(20),
+    paddingHorizontal: normalize(5),
+    borderRadius: normalize(10),
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: color.primaryDark,
+  },
+  conteoActivo: {
+    backgroundColor: "rgba(255,255,255,0.28)",
+  },
+  conteoTexto: {
+    color: color.textOnPrimary,
+    fontSize: font.xs,
+    fontWeight: font.bold,
+  },
+  lista: {
+    flex: 1,
   },
   listContent: {
-    padding: normalize(14),
-    gap: normalize(12),
-    paddingBottom: normalize(40),
+    flexGrow: 1,
+    gap: space.md,
+    paddingHorizontal: MARGEN,
+    paddingTop: space.md,
+    paddingBottom: space.xl,
   },
-  card: {
-    backgroundColor: tema.surface,
-    borderRadius: normalize(14),
-    padding: normalize(14),
-    borderWidth: 1,
-    borderColor: gb.gray200,
-    gap: normalize(8),
+  fila: {
+    gap: space.md,
   },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: normalize(8),
-  },
-  cardTitle: {
-    flex: 1,
-    fontSize: normalize(16),
-    fontWeight: "700",
-    color: gb.gray900,
-  },
-  badge: {
-    borderRadius: normalize(999),
-    paddingHorizontal: normalize(10),
-    paddingVertical: normalize(4),
-  },
-  badgeText: {
-    color: "white",
-    fontSize: normalize(11),
-    fontWeight: "700",
-  },
-  meta: {
-    color: gb.gray600,
-    fontSize: normalize(13),
-  },
-  notes: {
-    color: gb.gray700,
-    fontSize: normalize(13),
-    fontStyle: "italic",
-  },
-  itemsBox: {
-    backgroundColor: gb.gray50,
-    borderRadius: normalize(10),
-    padding: normalize(10),
-    gap: normalize(4),
-  },
-  itemLine: {
-    color: gb.gray800,
-    fontSize: normalize(13),
-  },
-  total: {
-    fontSize: normalize(15),
-    fontWeight: "700",
-    color: gb.gray900,
-  },
-  actions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: normalize(8),
-    marginTop: normalize(4),
-  },
+  // Con dos columnas, un pedido solo no se estira a todo el ancho.
+  celda: listColumns > 1 ? { flex: 1, maxWidth: "49%" } : {},
   empty: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: normalize(60),
-    gap: normalize(8),
-    backgroundColor: gb.gray100,
+    gap: space.sm,
+    padding: space.xl,
   },
-  emptyText: {
-    color: gb.gray600,
-    fontSize: normalize(14),
+  emptyIcono: {
+    width: normalize(80),
+    height: normalize(80),
+    borderRadius: normalize(40),
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: space.sm,
+    backgroundColor: color.primarySoft,
+  },
+  emptyTitulo: {
+    color: color.title,
+    fontSize: font.md,
+    fontWeight: font.bold,
+    textAlign: "center",
+  },
+  emptyTexto: {
+    color: color.textSecondary,
+    fontSize: font.sm,
+    textAlign: "center",
   },
 });

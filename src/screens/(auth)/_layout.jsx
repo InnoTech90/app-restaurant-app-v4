@@ -25,6 +25,7 @@ import {
   reiniciarAvisoDispositivo,
   verificarSesionDispositivo,
 } from "../../utils/http/sesionDispositivo";
+import AlertaPedidoEnLinea from "../../components/Molecules/AlertaPedidoEnLinea/AlertaPedidoEnLinea";
 import AuthHeader from "../../components/Molecules/AuthHeader/AuthHeader";
 import NipModal from "../../components/Molecules/NipModal/NipModal";
 import { dataBase } from "../../components/Molecules/NipModal/database";
@@ -34,12 +35,17 @@ import { getDb } from "../../utils/db";
 import { logoUsable } from "../../utils/logoSucursal";
 import {
   DIGITAL_ORDERS_CAPABILITY_EVENT,
+  aplicarPedido,
+  cerrarAvisosPedidos,
+  limpiarPedidosPendientes,
   refreshDigitalOrdersBadge,
-  setDigitalOrdersPendingCount,
+  setRecibePedidos,
   useDigitalOrdersBadge,
+  usePedidosEnLinea,
 } from "../../utils/digitalOrders/badgeStore";
 import {
   attachDigitalOrderNotificationListeners,
+  notificarPedidoEnSegundoPlano,
   registerDigitalOrderPushToken,
 } from "../../utils/digitalOrders/notifications";
 import {
@@ -69,6 +75,7 @@ import { SUCURSAL_INFO_UPDATED_EVENT } from "./PantallaDeCarga/database";
 import { gb } from "../globalStyles";
 
 const INTERVALO_REVISION_DISPOSITIVO_MS = 60 * 1000;
+const INTERVALO_RESPALDO_PEDIDOS_MS = 45 * 1000;
 
 // Íconos del menú lateral (Ionicons, sin emojis).
 const DRAWER_ICONS = {
@@ -290,7 +297,7 @@ export default function AuthLayout() {
   const router = useRouter();
   const segments = useSegments();
   const [exportandoDb, setExportandoDb] = useState(false);
-  const [recibePedidos, setRecibePedidos] = useState(false);
+  const { recibe: recibePedidos } = usePedidosEnLinea();
   const [capabilityTick, setCapabilityTick] = useState(0);
   const [nipModal, setNipModal] = useState({
     visible: false,
@@ -313,68 +320,66 @@ export default function AuthLayout() {
   useEffect(() => {
     if (!contextoAutenticacion?.autenticado || enPantallaLibre) {
       setRecibePedidos(false);
-      setDigitalOrdersPendingCount(0);
+      limpiarPedidosPendientes();
       disconnectDigitalOrdersSocket();
       return undefined;
     }
 
-    let removeNotificationListeners = () => {};
-    let unsubscribeSocket = () => {};
+    const limpiezas = [];
     let cancelled = false;
 
     const setupRealtime = async () => {
-      disconnectDigitalOrdersSocket();
-
       const receivesOrders = await deviceReceivesOrdersLocal();
       if (cancelled) return;
       setRecibePedidos(receivesOrders);
       if (!receivesOrders) {
-        setDigitalOrdersPendingCount(0);
+        limpiarPedidosPendientes();
         return;
       }
 
-      try {
-        await connectDigitalOrdersSocket();
-        await registerDigitalOrderPushToken();
-        await refreshDigitalOrdersBadge();
-      } catch (error) {
-        console.warn("No se pudo iniciar notificaciones de pedidos", error);
-      }
+      limpiezas.push(
+        attachDigitalOrderNotificationListeners({
+          onReceive: refreshDigitalOrdersBadge,
+          onRespond: () => {
+            cerrarAvisosPedidos();
+            router.navigate("/PedidoEnLinea");
+          },
+        }),
+        subscribeDigitalOrders((event, payload) => {
+          if (payload?.order) aplicarPedido(payload.order);
+          else refreshDigitalOrdersBadge();
+          if (event === "created" && AppState.currentState !== "active") {
+            notificarPedidoEnSegundoPlano(payload?.order).catch(() => {});
+          }
+        }),
+      );
 
-      if (cancelled) return;
-
-      removeNotificationListeners = attachDigitalOrderNotificationListeners({
-        onReceive: () => {
-          refreshDigitalOrdersBadge();
-          mostrarAviso({
-            type: "info",
-            title: "Nuevo pedido en línea",
-            message: "Revisa la sección Pedido en línea",
-          });
-        },
-        onRespond: () => {
-          router.push("/PedidoEnLinea");
-        },
-      });
-
-      unsubscribeSocket = subscribeDigitalOrders((event) => {
+      // Respaldo del socket: por tiempo y al volver a abrir la app.
+      const intervalo = setInterval(
+        refreshDigitalOrdersBadge,
+        INTERVALO_RESPALDO_PEDIDOS_MS,
+      );
+      limpiezas.push(() => clearInterval(intervalo));
+      const subApp = AppState.addEventListener("change", (estado) => {
+        if (estado !== "active") return;
+        connectDigitalOrdersSocket().catch(() => {});
         refreshDigitalOrdersBadge();
-        if (event === "created") {
-          mostrarAviso({
-            type: "info",
-            title: "Nuevo pedido en línea",
-            message: "Llegó un pedido nuevo",
-          });
-        }
       });
+      limpiezas.push(() => subApp.remove());
+
+      refreshDigitalOrdersBadge();
+      // Al final y sin esperar: el diálogo de permiso o la falta de Firebase
+      // no deben retrasar los pedidos.
+      registerDigitalOrderPushToken().catch((error) =>
+        console.warn("Push de pedidos no disponible:", error?.message),
+      );
     };
 
     setupRealtime();
 
     return () => {
       cancelled = true;
-      unsubscribeSocket?.();
-      removeNotificationListeners?.();
+      limpiezas.forEach((limpiar) => limpiar?.());
       disconnectDigitalOrdersSocket();
     };
   }, [
@@ -798,6 +803,7 @@ export default function AuthLayout() {
         onClose={cerrarNipModal}
         onSubmit={onNipCorrecto}
       />
+      <AlertaPedidoEnLinea />
     </>
   );
 }

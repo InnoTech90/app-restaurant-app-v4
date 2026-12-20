@@ -1,16 +1,17 @@
 import { Ionicons } from "@expo/vector-icons";
-import HeaderBar from "../../../components/atoms/HeaderBar/HeaderBar";
-import { LinearGradient } from "../../../components/atoms/FondoSolido/FondoSolido";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   FlatList,
   Pressable,
   RefreshControl,
+  ScrollView,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import PedidoEnLineaCard from "../../../components/Molecules/PedidoEnLineaCard/PedidoEnLineaCard";
+import HeaderBar from "../../../components/atoms/HeaderBar/HeaderBar";
 import RecoverButton from "../../../components/atoms/RecoverButton/RecoverButton";
 import {
   MENSAJE_NO_SE_PUDO_CONECTAR,
@@ -18,178 +19,113 @@ import {
   obtenerMensajeErrorRed,
   verificarConexionInternet,
 } from "../../../utils/ConeccionAInternet/ConeccionAInternet";
-import { mostrarAviso } from "../../../utils/avisoModal";
-import { refreshDigitalOrdersBadge } from "../../../utils/digitalOrders/badgeStore";
+import { confirmarAviso, mostrarAviso } from "../../../utils/avisoModal";
+import { aplicarPedido } from "../../../utils/digitalOrders/badgeStore";
 import { subscribeDigitalOrders } from "../../../utils/digitalOrders/socket";
-import { gb } from "../../globalStyles";
+import {
+  listColumns,
+  normalize,
+} from "../../../utils/funcionesMaquetado/responsiveWH";
+import { color } from "../../../utils/theme";
 import PedidoEnLineaDatabase from "./database";
 import { integracionPedidosEnLinea } from "./integracion";
 import { s } from "./styles";
 
-import { color as tema } from "../../../utils/theme";
-const FILTERS = [
-  { key: "active", label: "Activos", status: null },
-  { key: "pending", label: "Pendientes", status: "pending" },
-  { key: "preparing", label: "Preparación", status: "preparing" },
-  { key: "ready", label: "Listos", status: "ready" },
-  { key: "completed", label: "Completados", status: "completed" },
-  { key: "cancelled", label: "Cancelados", status: "cancelled" },
+// `historial`: no vienen en la lista de activos y se piden aparte.
+const FILTROS = [
+  { key: "active", label: "Activos", icono: "flash" },
+  { key: "pending", label: "Pendientes", icono: "time" },
+  { key: "preparing", label: "Preparación", icono: "flame" },
+  { key: "ready", label: "Listos", icono: "bag-check" },
+  { key: "completed", label: "Completados", icono: "checkmark-done", historial: true },
+  { key: "cancelled", label: "Cancelados", icono: "close-circle", historial: true },
 ];
 
-const STATUS_META = {
-  pending: { label: "Pendiente", color: "#B45309" },
-  preparing: { label: "En preparación", color: "#1D4ED8" },
-  ready: { label: "Listo", color: "#15803D" },
-  completed: { label: "Completado", color: "#475569" },
-  cancelled: { label: "Cancelado", color: "#B91C1C" },
-};
-
-const nextActions = (status) => {
-  if (status === "pending") {
-    return [
-      { label: "Aceptar", status: "preparing", tone: "primary" },
-      { label: "Rechazar", status: "cancelled", tone: "danger" },
-    ];
-  }
-  if (status === "preparing") {
-    return [{ label: "Marcar listo", status: "ready", tone: "primary" }];
-  }
-  if (status === "ready") {
-    return [{ label: "Completar", status: "completed", tone: "primary" }];
-  }
-  return [];
-};
-
-const PedidoCard = ({ order, onAction, updatingId }) => {
-  const meta = STATUS_META[order.status] || STATUS_META.pending;
-  const actions = nextActions(order.status);
-
-  return (
-    <View style={s.card}>
-      <View style={s.cardHeader}>
-        <Text style={s.cardTitle}>{order.customerName}</Text>
-        <View style={[s.badge, { backgroundColor: meta.color }]}>
-          <Text style={s.badgeText}>{meta.label}</Text>
-        </View>
-      </View>
-
-      <Text style={s.meta}>Tel: {order.customerPhone}</Text>
-      <Text style={s.meta}>
-        {order.fulfillmentType === "delivery" ? "Delivery" : "Recoger"}
-        {order.deliveryAddress ? ` · ${order.deliveryAddress}` : ""}
-      </Text>
-      {order.paymentMethodName ? (
-        <Text style={s.meta}>Pago: {order.paymentMethodName}</Text>
-      ) : null}
-      {order.notes ? <Text style={s.notes}>Nota: {order.notes}</Text> : null}
-
-      <View style={s.itemsBox}>
-        {(order.items || []).map((item) => (
-          <Text key={item.id} style={s.itemLine}>
-            {item.quantity}x {item.articleName}
-            {(item.complements || []).length
-              ? ` (${(item.complements || [])
-                  .map((c) => c.complementName)
-                  .join(", ")})`
-              : ""}
-          </Text>
-        ))}
-      </View>
-
-      <Text style={s.total}>Total ${Number(order.total || 0).toFixed(2)}</Text>
-
-      {actions.length > 0 ? (
-        <View style={s.actions}>
-          {actions.map((action) => (
-            <Pressable
-              key={action.status}
-              onPress={() => onAction(order, action.status)}
-              disabled={Boolean(updatingId)}
-              style={{
-                backgroundColor:
-                  action.tone === "danger" ? "#B91C1C" : "#1D4ED8",
-                paddingHorizontal: 14,
-                paddingVertical: 10,
-                minWidth: 110,
-                borderRadius: 10,
-                opacity: updatingId ? 0.6 : 1,
-                alignItems: "center",
-              }}
-            >
-              <Text style={{ color: "white", fontWeight: "700" }}>
-                {updatingId === `${order.id}:${action.status}`
-                  ? "..."
-                  : action.label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-    </View>
-  );
+const VACIOS = {
+  active: "No hay pedidos por atender",
+  pending: "No hay pedidos por aceptar",
+  preparing: "No hay pedidos en preparación",
+  ready: "No hay pedidos listos para entregar",
+  completed: "Aún no hay pedidos completados",
+  cancelled: "No hay pedidos cancelados",
 };
 
 export default function PedidoEnLinea() {
-  const [filterKey, setFilterKey] = useState("active");
-  const [orders, setOrders] = useState([]);
+  const [filtro, setFiltro] = useState(FILTROS[0]);
+  const [activos, setActivos] = useState([]);
+  const [historial, setHistorial] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [updatingId, setUpdatingId] = useState(null);
+  const [actualizando, setActualizando] = useState(null);
+  // Solo cuenta la última consulta (cambio rápido de pestaña, socket).
+  const consultaRef = useRef(0);
 
-  const selectedFilter = useMemo(
-    () => FILTERS.find((item) => item.key === filterKey) || FILTERS[0],
-    [filterKey],
-  );
+  const cargar = useCallback(
+    async ({ silencioso = false } = {}) => {
+      const consulta = ++consultaRef.current;
+      const vigente = () => consulta === consultaRef.current;
+      if (!silencioso) setLoading(true);
+      try {
+        if (!(await verificarConexionInternet())) {
+          if (!silencioso && vigente()) {
+            mostrarAviso({
+              type: "warning",
+              title: "Sin internet",
+              message: MENSAJE_SIN_INTERNET,
+            });
+          }
+          return;
+        }
 
-  const cargar = useCallback(async () => {
-    setLoading(true);
-    try {
-      const hayInternet = await verificarConexionInternet();
-      if (!hayInternet) {
-        setOrders([]);
+        const [enCurso, anteriores] = await Promise.all([
+          integracionPedidosEnLinea.listar(),
+          filtro.historial ? integracionPedidosEnLinea.listar(filtro.key) : [],
+        ]);
+        if (!vigente()) return;
+        setActivos(enCurso);
+        setHistorial(anteriores);
+      } catch (error) {
+        if (silencioso || !vigente()) return;
         mostrarAviso({
-          type: "warning",
-          title: "Sin internet",
-          message: MENSAJE_SIN_INTERNET,
+          type: "danger",
+          title: "No se pudieron cargar",
+          message:
+            obtenerMensajeErrorRed(
+              error,
+              error?.message || MENSAJE_NO_SE_PUDO_CONECTAR,
+            ) || "No se pudieron cargar los pedidos",
         });
-        return;
+      } finally {
+        if (vigente()) setLoading(false);
       }
-
-      const data = await integracionPedidosEnLinea.listar(
-        selectedFilter.status || undefined,
-      );
-      setOrders(Array.isArray(data) ? data : []);
-      await refreshDigitalOrdersBadge();
-    } catch (error) {
-      setOrders([]);
-      mostrarAviso({
-        type: "danger",
-        title: "No se pudieron cargar",
-        message:
-          obtenerMensajeErrorRed(
-            error,
-            error?.message || MENSAJE_NO_SE_PUDO_CONECTAR,
-          ) || "No se pudieron cargar los pedidos",
-      });
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedFilter]);
+    },
+    [filtro],
+  );
 
   useFocusEffect(
     useCallback(() => {
       cargar();
-      const unsubscribe = subscribeDigitalOrders(() => {
-        cargar();
-      });
-      return () => {
-        if (typeof unsubscribe === "function") unsubscribe();
-      };
+      return subscribeDigitalOrders(() => cargar({ silencioso: true }));
     }, [cargar]),
   );
 
+  const cambiarFiltro = (nuevo) => {
+    if (nuevo.key === filtro.key) return;
+    setHistorial([]);
+    setFiltro(nuevo);
+  };
+
   const onUpdateStatus = async (order, status) => {
     const id = order?.id;
-    setUpdatingId(`${id}:${status}`);
+    if (status === "cancelled") {
+      const ok = await confirmarAviso({
+        title: "Rechazar pedido",
+        message: `El pedido de ${order.customerName} se cancelará y no se podrá recuperar.`,
+        confirmText: "Rechazar",
+        cancelText: "Volver",
+      });
+      if (!ok) return;
+    }
+    setActualizando({ id, status });
     try {
       if (status === "completed") {
         const detalle =
@@ -217,7 +153,9 @@ export default function PedidoEnLinea() {
         }
       }
 
-      await integracionPedidosEnLinea.actualizarEstatus(id, status);
+      aplicarPedido(
+        await integracionPedidosEnLinea.actualizarEstatus(id, status),
+      );
       await cargar();
 
       if (status === "completed") {
@@ -236,73 +174,122 @@ export default function PedidoEnLinea() {
           "No se pudo actualizar el pedido.",
       });
     } finally {
-      setUpdatingId(null);
+      setActualizando(null);
     }
   };
 
+  const contar = (key) =>
+    key === "active"
+      ? activos.length
+      : activos.filter((p) => p.status === key).length;
+
+  let pedidos = activos;
+  if (filtro.historial) pedidos = historial;
+  else if (filtro.key !== "active") {
+    pedidos = activos.filter((p) => p.status === filtro.key);
+  }
+
   return (
-    <SafeAreaView
-      edges={["bottom"]}
-      style={{ flex: 1, backgroundColor: tema.background }}
-    >
+    <SafeAreaView edges={["bottom"]} style={s.pantalla}>
       <HeaderBar style={s.header}>
         <RecoverButton />
-        <Pressable onPress={cargar} hitSlop={8}>
-          <Ionicons name="refresh" size={22} color="#4F5FE0" />
+        <Text style={s.headerTitle}>Pedidos en línea</Text>
+        <Pressable
+          style={s.refrescar}
+          onPress={() => cargar()}
+          accessibilityRole="button"
+          accessibilityLabel="Actualizar pedidos"
+        >
+          <Ionicons
+            name="refresh"
+            size={normalize(20)}
+            color={color.primaryDark}
+          />
         </Pressable>
       </HeaderBar>
 
-      <View style={s.body}>
-        <View style={s.filters}>
-          {FILTERS.map((filter) => {
-            const active = filter.key === filterKey;
+      <View style={s.filtrosBarra}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={s.filtros}
+        >
+          {FILTROS.map((item) => {
+            const activo = item.key === filtro.key;
+            const cantidad = item.historial ? 0 : contar(item.key);
             return (
               <Pressable
-                key={filter.key}
-                style={[s.filterChip, active && s.filterChipActive]}
-                onPress={() => setFilterKey(filter.key)}
+                key={item.key}
+                style={[s.filtro, activo && s.filtroActivo]}
+                onPress={() => cambiarFiltro(item)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activo }}
               >
-                <Text
-                  style={[
-                    s.filterChipText,
-                    active && s.filterChipTextActive,
-                  ]}
-                >
-                  {filter.label}
+                <Ionicons
+                  name={item.icono}
+                  size={normalize(15)}
+                  color={activo ? color.textOnPrimary : color.textSecondary}
+                />
+                <Text style={[s.filtroTexto, activo && s.filtroTextoActivo]}>
+                  {item.label}
                 </Text>
+                {cantidad > 0 ? (
+                  <View style={[s.conteo, activo && s.conteoActivo]}>
+                    <Text style={s.conteoTexto}>{cantidad}</Text>
+                  </View>
+                ) : null}
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
+      </View>
 
-        <FlatList
-          style={{ flex: 1, backgroundColor: gb.gray100 }}
-          data={orders}
-          keyExtractor={(item) => item.id}
-          contentContainerStyle={[
-            s.listContent,
-            orders.length === 0 && { flexGrow: 1 },
-          ]}
-          refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={cargar} />
-          }
-          ListEmptyComponent={
-            !loading ? (
-              <View style={s.empty}>
-                <Ionicons name="receipt-outline" size={36} color={gb.gray400} />
-                <Text style={s.emptyText}>No hay pedidos en esta vista</Text>
+      <FlatList
+        style={s.lista}
+        data={pedidos}
+        keyExtractor={(item) => item.id}
+        numColumns={listColumns}
+        columnWrapperStyle={listColumns > 1 ? s.fila : undefined}
+        contentContainerStyle={s.listContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={loading}
+            onRefresh={() => cargar()}
+            colors={[color.primaryDark]}
+          />
+        }
+        ListEmptyComponent={
+          !loading ? (
+            <View style={s.empty}>
+              <View style={s.emptyIcono}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={normalize(38)}
+                  color={color.primaryDark}
+                />
               </View>
-            ) : null
-          }
-          renderItem={({ item }) => (
-            <PedidoCard
+              <Text style={s.emptyTitulo}>{VACIOS[filtro.key]}</Text>
+              {!filtro.historial ? (
+                <Text style={s.emptyTexto}>
+                  Los pedidos del menú digital aparecen aquí al instante.
+                </Text>
+              ) : null}
+            </View>
+          ) : null
+        }
+        renderItem={({ item }) => (
+          <View style={s.celda}>
+            <PedidoEnLineaCard
               order={item}
               onAction={onUpdateStatus}
-              updatingId={updatingId}
+              bloqueado={Boolean(actualizando)}
+              actualizando={
+                actualizando?.id === item.id ? actualizando.status : null
+              }
             />
-          )}
-        />
-      </View>
+          </View>
+        )}
+      />
     </SafeAreaView>
   );
 }

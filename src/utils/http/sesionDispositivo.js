@@ -1,6 +1,8 @@
 import { DeviceEventEmitter } from "react-native";
 import axios from "axios";
 import { API_BASE_URL } from "../config/api";
+import { notifyDigitalOrdersCapabilityChanged } from "../digitalOrders/badgeStore";
+import { deviceReceivesOrdersLocal } from "../digitalOrders/socket";
 import { deviceApi, getDeviceAuthHeaders } from "./deviceApi";
 import {
   leerVersionDeRespuesta,
@@ -55,6 +57,25 @@ export function reiniciarAvisoDispositivo() {
 }
 
 /**
+ * "Recibe pedidos" cambiado desde el panel (Dispositivos asociados): se guarda
+ * y la capa de sesión conecta o desconecta los pedidos en línea.
+ */
+async function revisarRecibePedidos(recibe) {
+  if (typeof recibe !== "boolean") return; // backend anterior a este dato
+  try {
+    if ((await deviceReceivesOrdersLocal()) === recibe) return;
+    // Import diferido: la pantalla importa módulos que usan este archivo.
+    const { Database } = await import(
+      "../../screens/(auth)/Configuraciones/database"
+    );
+    await Database.setAbiertoPedidos(recibe);
+    notifyDigitalOrdersCapabilityChanged();
+  } catch (error) {
+    console.warn("No se pudo actualizar Recibe pedidos:", error?.message);
+  }
+}
+
+/**
  * Consulta ligera `GET /devices/session`. Sin internet o con error de red no
  * hace nada (la app sigue offline); solo un 401 de dispositivo desactivado
  * dispara el cierre de sesión.
@@ -69,6 +90,7 @@ export async function verificarSesionDispositivo() {
     });
     // Revisión de cada minuto: también trae cambios de nombre/logo del panel.
     revisarVersionSucursal(leerVersionDeRespuesta(response));
+    await revisarRecibePedidos(response.data?.flagReceivesOrders);
     return true;
   } catch (error) {
     if (esDispositivoDesactivado(error)) {

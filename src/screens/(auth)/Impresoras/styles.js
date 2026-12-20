@@ -186,8 +186,6 @@ const s = StyleSheet.create({
     gap: normalize(8),
     width: "100%",
     ...(isTablet && {
-      alignSelf: "center",
-      maxWidth: 520,
       paddingHorizontal: normalize(8),
       paddingBottom: normalize(8),
     }),
@@ -214,13 +212,27 @@ const s = StyleSheet.create({
     marginBottom: normalize(2),
   },
   deviceItem: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: normalize(10),
     paddingVertical: normalize(isTablet ? 12 : 10),
     paddingHorizontal: normalize(4),
     borderBottomWidth: 1,
     borderBottomColor: gb.gray200,
+  },
+  deviceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: normalize(10),
+  },
+  deviceActions: {
+    flexDirection: "row",
+    gap: normalize(10),
+  },
+  deviceBtn: {
+    flex: 1,
+    alignItems: "center",
+    borderRadius: normalize(8),
+    paddingHorizontal: normalize(8),
+    paddingVertical: normalize(isTablet ? 9 : 8),
   },
   deviceIconBox: {
     width: normalize(isTablet ? 42 : 36),
@@ -246,9 +258,6 @@ const s = StyleSheet.create({
   },
   deviceConnectBtn: {
     backgroundColor: gb.blue550,
-    borderRadius: normalize(8),
-    paddingHorizontal: normalize(isTablet ? 14 : 10),
-    paddingVertical: normalize(isTablet ? 8 : 5),
   },
   deviceConnectText: {
     color: "white",
@@ -263,9 +272,6 @@ const s = StyleSheet.create({
   deviceForgetBtn: {
     borderWidth: 1,
     borderColor: gb.gray300,
-    borderRadius: normalize(8),
-    paddingHorizontal: normalize(isTablet ? 12 : 8),
-    paddingVertical: normalize(isTablet ? 8 : 5),
   },
   deviceForgetText: {
     color: gb.gray600,

@@ -7,7 +7,7 @@ import {
 } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { color, font, radius, shadow } from "../../../utils/theme";
 
-const MODAL_WIDTH = isTablet ? Math.min(CONTENT_MAX_WIDTH * 0.72, 560) : "90%";
+const MODAL_WIDTH = isTablet ? Math.min(CONTENT_MAX_WIDTH * 0.85, 640) : "90%";
 const SCROLL_MAX_HEIGHT = hp(isTablet ? 68 : 74);
 
 const s = StyleSheet.create({
@@ -20,7 +20,7 @@ const s = StyleSheet.create({
   },
   sheet: {
     width: MODAL_WIDTH,
-    maxWidth: isTablet ? 560 : undefined,
+    maxWidth: isTablet ? 640 : undefined,
     maxHeight: isTablet ? "85%" : "92%",
     borderRadius: radius.lg,
     overflow: "hidden",

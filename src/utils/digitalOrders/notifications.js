@@ -3,7 +3,6 @@ import { isRunningInExpoGo } from "expo";
 import * as Device from "expo-device";
 import Constants from "expo-constants";
 import { integracionPedidosEnLinea } from "../../screens/(auth)/PedidoEnLinea/integracion";
-import { deviceReceivesOrdersLocal } from "./socket";
 
 let Notifications = null;
 let handlerReady = false;
@@ -24,13 +23,18 @@ const ensureHandler = () => {
   const mod = loadNotifications();
   if (!mod?.setNotificationHandler) return;
   mod.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
+    handleNotification: async (notification) => {
+      // Con la app abierta el pedido ya se anuncia con AlertaPedidoEnLinea.
+      const esPedido =
+        notification?.request?.content?.data?.type === "digital_order";
+      return {
+        shouldShowAlert: !esPedido,
+        shouldPlaySound: !esPedido,
+        shouldSetBadge: true,
+        shouldShowBanner: !esPedido,
+        shouldShowList: true,
+      };
+    },
   });
   handlerReady = true;
 };
@@ -41,37 +45,15 @@ const puedeUsarPushRemotas = () => {
   return Boolean(loadNotifications());
 };
 
-export async function registerDigitalOrderPushToken() {
-  const receivesOrders = await deviceReceivesOrdersLocal();
-  if (!receivesOrders) {
-    return null;
-  }
-
-  if (!puedeUsarPushRemotas()) {
-    if (__DEV__ && isRunningInExpoGo()) {
-      console.info(
-        "Push de pedidos en línea omitida en Expo Go. Usa un development build para probar notificaciones remotas.",
-      );
-    }
-    return null;
-  }
-
+/** Permiso y canal de Android. Devuelve si se pueden mostrar notificaciones. */
+async function prepararNotificaciones() {
+  if (isRunningInExpoGo()) return false;
   const mod = loadNotifications();
+  if (!mod) return false;
   ensureHandler();
 
-  const { status: existingStatus } = await mod.getPermissionsAsync();
-  let finalStatus = existingStatus;
-
-  if (existingStatus !== "granted") {
-    const { status } = await mod.requestPermissionsAsync();
-    finalStatus = status;
-  }
-
-  if (finalStatus !== "granted") {
-    return null;
-  }
-
   if (Platform.OS === "android") {
+    // Antes de pedir permiso: Android 13+ no muestra el diálogo sin un canal.
     await mod.setNotificationChannelAsync("digital-orders", {
       name: "Pedidos en línea",
       importance: mod.AndroidImportance.MAX,
@@ -80,6 +62,35 @@ export async function registerDigitalOrderPushToken() {
     });
   }
 
+  const { status } = await mod.getPermissionsAsync();
+  if (status === "granted") return true;
+  return (await mod.requestPermissionsAsync()).status === "granted";
+}
+
+/**
+ * Notificación del sistema para un pedido que llegó por el socket con la app
+ * minimizada. No depende de Firebase.
+ */
+export async function notificarPedidoEnSegundoPlano(order) {
+  const mod = isRunningInExpoGo() ? null : loadNotifications();
+  if (!mod || !order?.id) return;
+  await mod.scheduleNotificationAsync({
+    identifier: `pedido-${order.id}`,
+    content: {
+      title: "Nuevo pedido en línea",
+      body: `${order.customerName} · $${Number(order.total || 0).toFixed(2)}`,
+      data: { type: "digital_order", orderId: order.id },
+      sound: "default",
+    },
+    trigger: Platform.OS === "android" ? { channelId: "digital-orders" } : null,
+  });
+}
+
+export async function registerDigitalOrderPushToken() {
+  if (!(await prepararNotificaciones())) return null;
+  if (!puedeUsarPushRemotas()) return null;
+
+  const mod = loadNotifications();
   const projectId =
     Constants.expoConfig?.extra?.eas?.projectId ||
     Constants.easConfig?.projectId;
@@ -103,7 +114,7 @@ export function attachDigitalOrderNotificationListeners({
   onReceive,
   onRespond,
 } = {}) {
-  if (isRunningInExpoGo() || !Device.isDevice) {
+  if (isRunningInExpoGo()) {
     return () => {};
   }
 

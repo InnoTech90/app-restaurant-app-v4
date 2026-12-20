@@ -4,7 +4,10 @@ import { getDb } from "../db";
 import { API_BASE_URL } from "../config/api";
 
 let socket = null;
-let listeners = new Set();
+const listeners = new Set();
+// Cambia con cada desconexión para descartar conexiones a medias.
+let conexion = 0;
+const ESPERA_RECONEXION_MS = 15000;
 
 const getSocketBaseUrl = () => {
   try {
@@ -61,6 +64,7 @@ export async function deviceReceivesOrdersLocal() {
 export async function connectDigitalOrdersSocket() {
   if (socket?.connected) return socket;
 
+  const turno = conexion;
   const receivesOrders = await deviceReceivesOrdersLocal();
   if (!receivesOrders) {
     return null;
@@ -76,42 +80,53 @@ export async function connectDigitalOrdersSocket() {
     return null;
   }
 
-  const baseUrl = getSocketBaseUrl();
+  // Se desconectó (cierre de sesión) mientras se leían los datos.
+  if (turno !== conexion) return null;
 
   if (!socket) {
-    socket = io(`${baseUrl}/digital-orders`, {
-      transports: ["websocket"],
+    const nuevo = io(`${getSocketBaseUrl()}/digital-orders`, {
+      // Si la red bloquea WebSocket se usa HTTP.
+      transports: ["websocket", "polling"],
+      tryAllTransports: true,
       autoConnect: false,
+      reconnectionDelayMax: 10000,
       auth: {
         apiKey,
         deviceKey,
         branchId,
       },
     });
+    socket = nuevo;
 
-    socket.on("digital-order:created", (payload) => {
+    nuevo.on("digital-order:created", (payload) => {
       listeners.forEach((listener) => listener("created", payload));
     });
 
-    socket.on("digital-order:updated", (payload) => {
+    nuevo.on("digital-order:updated", (payload) => {
       listeners.forEach((listener) => listener("updated", payload));
     });
 
-    socket.on("connect", () => {
-      socket.emit("join:branch", { branchId });
+    // El servidor une a la sucursal al conectar. Se avisa para consultar lo
+    // que haya llegado mientras no había conexión.
+    nuevo.on("room:joined", () => {
+      listeners.forEach((listener) => listener("connected"));
+    });
+
+    // socket.io no reintenta cuando es el servidor quien corta.
+    nuevo.on("disconnect", (motivo) => {
+      if (motivo !== "io server disconnect") return;
+      setTimeout(() => {
+        if (socket === nuevo) nuevo.connect();
+      }, ESPERA_RECONEXION_MS);
     });
   }
 
-  if (!socket.connected) {
-    socket.connect();
-  } else {
-    socket.emit("join:branch", { branchId });
-  }
-
+  socket.connect();
   return socket;
 }
 
 export function disconnectDigitalOrdersSocket() {
+  conexion += 1;
   if (socket) {
     socket.disconnect();
     socket = null;

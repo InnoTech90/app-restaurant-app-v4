@@ -86,7 +86,8 @@
           "color": "#1D4ED8",
           "defaultChannel": "digital-orders"
         }
-      ]
+      ],
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true

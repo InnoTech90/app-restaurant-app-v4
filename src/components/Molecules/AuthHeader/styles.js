@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { color, font, space } from "../../../utils/theme";
+import { font, space } from "../../../utils/theme";
 import { isTablet, normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 
 export const s = StyleSheet.create({
@@ -41,21 +41,5 @@ export const s = StyleSheet.create({
         gap: space.sm,
         minWidth: normalize(isTablet ? 110 : 90),
         justifyContent: "flex-end",
-    },
-    ordersBadgeBtn: {
-        minWidth: normalize(26),
-        height: normalize(26),
-        borderRadius: normalize(13),
-        backgroundColor: color.danger,
-        alignItems: "center",
-        justifyContent: "center",
-        paddingHorizontal: space.xs,
-        borderWidth: 2,
-        borderColor: "#FFFFFF",
-    },
-    ordersBadgeText: {
-        color: color.textOnPrimary,
-        fontSize: font.xs,
-        fontWeight: font.bold,
     },
 });

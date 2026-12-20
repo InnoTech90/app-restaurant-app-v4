@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { color, font, radius } from "../../../utils/theme";
+import { color, radius } from "../../../utils/theme";
 import { isTablet, normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 
 const SIZE = normalize(isTablet ? 48 : 44);
@@ -28,24 +28,5 @@ export const s = StyleSheet.create({
     height: "100%",
     borderRadius: radius.sm,
     overflow: "hidden",
-  },
-  badge: {
-    position: "absolute",
-    top: -5,
-    right: -5,
-    minWidth: normalize(18),
-    height: normalize(18),
-    borderRadius: normalize(9),
-    backgroundColor: color.danger,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 4,
-    borderWidth: 1.5,
-    borderColor: color.surface,
-  },
-  badgeText: {
-    color: color.textOnPrimary,
-    fontSize: font.xs,
-    fontWeight: font.bold,
   },
 });
