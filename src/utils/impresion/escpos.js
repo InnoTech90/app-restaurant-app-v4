@@ -52,7 +52,7 @@ export const renglonesABytes = (renglones, formato, { acentos = true, logo } = {
         FS, 0x2e, // salir del modo de caracteres chinos (si no, los acentos salen mal)
         ESC, 0x74, 2, // página de códigos PC850
         ESC, 0x61, 1, // centrar el bloque en el papel
-        ESC, 0x4d, formato.fuente,
+        ESC, 0x4d, 0, // letra normal
         ESC, 0x33, formato.interlineado,
     ];
     for (const renglon of renglones) {

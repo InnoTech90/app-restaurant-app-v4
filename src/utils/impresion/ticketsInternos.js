@@ -20,8 +20,20 @@ export const construirLineasPrueba = ({ punto, sucursal } = {}) => [
     { kind: 'center', text: 'á é í ó ú ñ Ñ ¿ ¡' },
 ];
 
-/** Comanda para cocina o barra: letra grande para leerse de lejos, sin precios. */
-export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [] }) => {
+// Tamaño de letra elegido en Configuraciones → cómo salen los artículos.
+const TAMANO_ARTICULO = { pequena: undefined, mediana: 'lg', grande: '2x' };
+
+/**
+ * Comanda para cocina o barra, sin precios. `letra` solo cambia el tamaño de
+ * los artículos; todo lo demás sale siempre igual.
+ */
+export const construirLineasPreparacion = ({
+    punto,
+    comanda,
+    mesa,
+    articulos = [],
+    letra = 'mediana',
+}) => {
     const reimpresion = Number(comanda?.CONT_IMPRESO) || 0;
     const lineas = [
         {
@@ -43,6 +55,9 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
     ];
 
     const sangria = Math.max(2, ...articulos.map((r) => String(r.CANTIDAD ?? 1).length)) + 1;
+    // Los detalles van con letra normal: si el artículo es ancho, su sangría ocupa el doble
+    const margen = letra === 'grande' ? sangria * 2 : sangria;
+    const detalle = { indent: margen + 2 };
     articulos.forEach((renglon, i) => {
         if (i > 0) lineas.push({ kind: 'sep', estilo: 'puntos' });
         lineas.push({
@@ -50,10 +65,9 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
             text: limpiar(renglon.articulo?.NOMBRE ?? renglon.articulo?.NOMBRE_CORTO) || '---',
             marca: String(renglon.CANTIDAD ?? 1),
             indent: sangria,
-            size: 'lg',
+            size: TAMANO_ARTICULO[letra],
             bold: true,
         });
-        const detalle = { indent: sangria + 2 };
         for (const comp of renglon.complementos ?? []) {
             const nombreComp = limpiar(
                 comp.COMP_NOMBRE ?? comp.complemento?.NOMBRE ?? comp.NOTA ?? comp.NOMBRE,
@@ -63,7 +77,7 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
             lineas.push({
                 kind: 'left',
                 text: `${cantidad}${nombreComp}`,
-                marca: `${' '.repeat(sangria)}+`,
+                marca: `${' '.repeat(margen)}+`,
                 ...detalle,
             });
         }
@@ -71,7 +85,7 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
             lineas.push({
                 kind: 'left',
                 text: limpiar(renglon.NOTA).toUpperCase(),
-                marca: `${' '.repeat(sangria)}*`,
+                marca: `${' '.repeat(margen)}*`,
                 bold: true,
                 ...detalle,
             });
@@ -81,7 +95,7 @@ export const construirLineasPreparacion = ({ punto, comanda, mesa, articulos = [
     if (limpiar(comanda?.NOTA)) {
         lineas.push(
             { kind: 'sep' },
-            { kind: 'left', text: `NOTA: ${limpiar(comanda.NOTA)}`, size: 'lg', bold: true },
+            { kind: 'left', text: `NOTA: ${limpiar(comanda.NOTA)}`, bold: true },
         );
     }
 

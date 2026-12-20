@@ -1,6 +1,6 @@
 // Junta todo lo que define cómo sale un ticket:
 //  - del panel (Sucursal → Ticket): datos del negocio, mensaje y qué se muestra
-//  - de esta tablet (Configuraciones → Impresión): letra, papel y acentos
+//  - de esta tablet (Configuraciones → Impresión): letra de la comanda, papel y acentos
 import { withDb } from '../db';
 import { logoUsable } from '../logoSucursal';
 import { crearFormato } from './ticketCuenta';
@@ -32,7 +32,8 @@ export const leerConfiguracionTicket = () =>
         );
         const papel = Number(config?.PAPEL_MM) === 80 ? 80 : 58;
         return {
-            formato: crearFormato({ papel, letra: letraDesdeNombre(config?.LETRA) }),
+            formato: crearFormato({ papel }),
+            letraArticulos: letraDesdeNombre(config?.LETRA), // solo en la comanda
             acentos: Number(config?.IMPRIMIR_ACENTOS ?? 1) === 1,
             soloProductosNuevos: Number(config?.SOLO_PRODUCTOS_NUEVOS) === 1,
             // Con los nombres que espera construirLineasCuenta()

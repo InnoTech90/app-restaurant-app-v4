@@ -28,7 +28,9 @@ import { Database } from "./Database";
 import { imprimirPrueba } from "../../../utils/impresion";
 import {
   buscarCercanas,
+  emparejar,
   listarEmparejadas,
+  olvidar,
 } from "../../../utils/impresion/impresora";
 import s from "./styles";
 
@@ -128,25 +130,35 @@ const PrinterCard = ({
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  Subcomponente: ítem de dispositivo Bluetooth
+//  Subcomponente: impresora Bluetooth
 // ─────────────────────────────────────────────────────────────────────────────
-const DeviceItem = ({ device, onConnect, connecting }) => (
+const DeviceItem = ({ device, puntos = [], onConnect, onForget, ocupado }) => (
   <View style={s.deviceItem}>
     <View style={s.deviceIconBox}>
-      <Ionicons name="bluetooth" size={normalize(18)} color={gb.blue550} />
+      <Ionicons name="print" size={normalize(18)} color={gb.blue550} />
     </View>
     <View style={s.deviceInfo}>
-      <Text style={s.deviceName}>
-        {device.name || "Dispositivo sin nombre"}
-      </Text>
+      <Text style={s.deviceName}>{device.name || "Impresora sin nombre"}</Text>
       <Text style={s.deviceAddress}>{device.address}</Text>
+      {puntos.length > 0 && (
+        <Text style={s.deviceUso}>En uso: {puntos.join(", ")}</Text>
+      )}
     </View>
+    {onForget && (
+      <Pressable
+        style={[s.deviceForgetBtn, ocupado && { opacity: 0.5 }]}
+        onPress={() => onForget(device)}
+        disabled={ocupado}
+      >
+        <Text style={s.deviceForgetText}>Olvidar</Text>
+      </Pressable>
+    )}
     <Pressable
-      style={[s.deviceConnectBtn, connecting && { opacity: 0.5 }]}
+      style={[s.deviceConnectBtn, ocupado && { opacity: 0.5 }]}
       onPress={() => onConnect(device)}
-      disabled={connecting}
+      disabled={ocupado}
     >
-      <Text style={s.deviceConnectText}>Conectar</Text>
+      <Text style={s.deviceConnectText}>Vincular</Text>
     </Pressable>
   </View>
 );
@@ -165,6 +177,7 @@ const Impresoras = () => {
   const [pairedDevices, setPairedDevices] = useState([]);
   const [foundDevices, setFoundDevices] = useState([]);
   const [conectando, setConectando] = useState(false);
+  const [olvidando, setOlvidando] = useState(false);
   const [enviandoPruebaId, setEnviandoPruebaId] = useState(null);
   const puntoSeleccionadoRef = useRef(null);
 
@@ -263,26 +276,22 @@ const Impresoras = () => {
 
     puntoSeleccionadoRef.current = punto;
     setModalBT(true);
-    await cargarEmparejados();
-  };
-
-  // Emparejados en Ajustes de Android (instantáneo).
-  const cargarEmparejados = async () => {
-    setEscaneando(true);
     setFoundDevices([]);
+    setPairedDevices([]);
     try {
-      setPairedDevices(await listarEmparejadas());
+      const emparejadas = await listarEmparejadas();
+      setPairedDevices(emparejadas);
+      // Sin ninguna lista para usar, se busca de una vez.
+      if (emparejadas.length === 0) await buscarImpresoras();
     } catch (e) {
-      setPairedDevices([]);
       mostrarAviso({ type: "warning", title: "Bluetooth", message: e.message });
-    } finally {
-      setEscaneando(false);
     }
   };
 
-  // Búsqueda de dispositivos cercanos sin emparejar, solo con el botón.
-  const escanearDispositivos = async () => {
+  // Refresca las emparejadas y busca impresoras cercanas (unos 12 segundos).
+  const buscarImpresoras = async () => {
     setEscaneando(true);
+    setFoundDevices([]);
     try {
       setPairedDevices(await listarEmparejadas());
       setFoundDevices(await buscarCercanas());
@@ -296,8 +305,17 @@ const Impresoras = () => {
   // ── Conectar y guardar ────────────────────────────────────────────────────
   const handleConectar = async (device) => {
     if (!puntoSeleccionadoRef.current) return;
+    setConectando(true);
+    if (foundDevices.includes(device)) {
+      try {
+        await emparejar(device.address);
+      } catch (e) {
+        setConectando(false);
+        mostrarAviso({ type: "warning", title: "No se pudo vincular", message: e.message });
+        return;
+      }
+    }
     try {
-      setConectando(true);
       await Database.vincularImpresora(
         puntoSeleccionadoRef.current.ID,
         device.address,
@@ -344,6 +362,40 @@ const Impresoras = () => {
     });
   };
 
+  // ── Olvidar: la quita de Android y de los puntos que la usaban ────────────
+  const puntosDe = (device) =>
+    puntos
+      .filter((p) => String(p.ID_IMPRESORA ?? "").toUpperCase() === device.address)
+      .map((p) => p.NOMBRE);
+
+  const handleOlvidar = async (device) => {
+    const enUso = puntosDe(device);
+    const ok = await confirmarAviso({
+      type: "danger",
+      title: "Olvidar impresora",
+      message:
+        `"${device.name || device.address}" se quitará del Bluetooth de este dispositivo.` +
+        (enUso.length ? ` ${enUso.join(", ")} se quedará sin impresora.` : "") +
+        " Para volver a usarla tendrás que buscarla y vincularla de nuevo.",
+      confirmText: "Olvidar",
+      cancelText: "Cancelar",
+    });
+    if (!ok) return;
+
+    setOlvidando(true);
+    try {
+      await olvidar(device.address);
+      await Database.quitarImpresora(device.address);
+      await cargarPuntos({ mostrarLoader: false });
+    } catch (e) {
+      mostrarAviso({ type: "warning", title: "No se pudo olvidar", message: e.message });
+      return;
+    } finally {
+      setOlvidando(false);
+    }
+    await buscarImpresoras();
+  };
+
   // ── Desvincular ──────────────────────────────────────────────────────────
   const handleDesvincular = async (punto) => {
     const ok = await confirmarAviso({
@@ -367,10 +419,8 @@ const Impresoras = () => {
   };
 
   // ── Renderizado ──────────────────────────────────────────────────────────
-  const allDevices = [
-    ...pairedDevices.map((d) => ({ ...d, _tipo: "Emparejado" })),
-    ...foundDevices.map((d) => ({ ...d, _tipo: "Encontrado" })),
-  ];
+  const ocupado = conectando || olvidando || escaneando;
+  const sinImpresoras = pairedDevices.length + foundDevices.length === 0;
 
   return (
     <SafeAreaView
@@ -468,7 +518,7 @@ const Impresoras = () => {
       <GeneralModal
         visible={modalBT}
         onRequestClose={() => setModalBT(false)}
-        headerTitle="Dispositivos Bluetooth"
+        headerTitle="Vincular impresora"
         headerColorGrandien={gb.gradient_blue}
         iconCloseColor="white"
         headerColorText="white"
@@ -477,27 +527,29 @@ const Impresoras = () => {
           {escaneando && (
             <View style={s.scanningRow}>
               <ActivityIndicator size="small" color={gb.blue550} />
-              <Text style={s.scanningText}>Buscando dispositivos...</Text>
+              <Text style={s.scanningText}>Buscando impresoras cercanas...</Text>
             </View>
           )}
 
-          {!escaneando && allDevices.length === 0 && (
+          {!escaneando && sinImpresoras && (
             <Text style={s.noDevicesText}>
-              No se encontraron dispositivos.{"\n"}
-              Empareja la impresora en Ajustes → Bluetooth de Android{"\n"}o usa
-              el botón de abajo para buscar.
+              No se encontraron impresoras.{"\n"}
+              Enciende la impresora, acércala y vuelve a buscar. Si otro teléfono
+              o tablet la está usando, puede no aparecer.
             </Text>
           )}
 
           {pairedDevices.length > 0 && (
             <>
-              <Text style={s.sectionTitle}>Emparejados</Text>
+              <Text style={s.sectionTitle}>Emparejadas</Text>
               {pairedDevices.map((d) => (
                 <DeviceItem
                   key={d.address}
                   device={d}
+                  puntos={puntosDe(d)}
                   onConnect={handleConectar}
-                  connecting={conectando}
+                  onForget={handleOlvidar}
+                  ocupado={ocupado}
                 />
               ))}
             </>
@@ -505,13 +557,13 @@ const Impresoras = () => {
 
           {foundDevices.length > 0 && (
             <>
-              <Text style={s.sectionTitle}>Encontrados</Text>
+              <Text style={s.sectionTitle}>Encontradas cerca</Text>
               {foundDevices.map((d) => (
                 <DeviceItem
                   key={d.address}
                   device={d}
                   onConnect={handleConectar}
-                  connecting={conectando}
+                  ocupado={ocupado}
                 />
               ))}
             </>
@@ -519,28 +571,16 @@ const Impresoras = () => {
 
           {/* Botón re-escanear */}
           <Pressable
-            style={[s.scanBtn, escaneando && { opacity: 0.6 }]}
-            onPress={escanearDispositivos}
-            disabled={escaneando}
+            style={[s.scanBtn, ocupado && { opacity: 0.6 }]}
+            onPress={buscarImpresoras}
+            disabled={ocupado}
           >
             <Ionicons name="search" size={normalize(16)} color="white" />
             <Text style={s.scanBtnText}>
-              {escaneando ? "Buscando..." : "Buscar dispositivos"}
+              {escaneando ? "Buscando..." : "Buscar impresoras"}
             </Text>
           </Pressable>
 
-          {!escaneando && pairedDevices.length === 0 && (
-            <Pressable
-              style={[
-                s.scanBtn,
-                { backgroundColor: gb.gray500, marginTop: normalize(6) },
-              ]}
-              onPress={cargarEmparejados}
-            >
-              <Ionicons name="refresh" size={normalize(16)} color="white" />
-              <Text style={s.scanBtnText}>Recargar emparejados</Text>
-            </Pressable>
-          )}
         </View>
       </GeneralModal>
     </SafeAreaView>

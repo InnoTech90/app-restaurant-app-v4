@@ -255,6 +255,23 @@ const s = StyleSheet.create({
     fontSize: normalize(isTablet ? 12 : 11),
     fontWeight: "700",
   },
+  deviceUso: {
+    fontSize: normalize(isTablet ? 12 : 11),
+    color: gb.green500,
+    fontWeight: "600",
+  },
+  deviceForgetBtn: {
+    borderWidth: 1,
+    borderColor: gb.gray300,
+    borderRadius: normalize(8),
+    paddingHorizontal: normalize(isTablet ? 12 : 8),
+    paddingVertical: normalize(isTablet ? 8 : 5),
+  },
+  deviceForgetText: {
+    color: gb.gray600,
+    fontSize: normalize(isTablet ? 12 : 11),
+    fontWeight: "700",
+  },
   noDevicesText: {
     fontSize: normalize(13),
     color: gb.gray400,

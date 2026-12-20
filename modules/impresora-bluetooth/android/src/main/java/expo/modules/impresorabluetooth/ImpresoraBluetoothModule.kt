@@ -86,12 +86,36 @@ class ImpresoraBluetoothModule : Module() {
       }
     }
 
-    // Dispositivos ya emparejados en Ajustes de Android.
+    // Impresoras ya emparejadas en Ajustes de Android.
     AsyncFunction("emparejadas") {
-      adaptador?.bondedDevices.orEmpty().map { describir(it) }
+      adaptador?.bondedDevices.orEmpty().filter { esImpresora(it) }.map { describir(it) }
     }
 
-    // Busca dispositivos cercanos que aún no están emparejados (unos 12 segundos).
+    // Empareja (Android pide el PIN). Regresa si quedó emparejada.
+    AsyncFunction("emparejar") { mac: String, promise: Promise ->
+      cola.execute {
+        responder(promise) {
+          val dispositivo = adaptador!!.getRemoteDevice(mac)
+          adaptador?.cancelDiscovery()
+          dispositivo.bondState == BluetoothDevice.BOND_BONDED ||
+            (dispositivo.createBond() && esperarEmparejado(dispositivo))
+        }
+      }
+    }
+
+    // Quita el emparejamiento de Android. Regresa false si el sistema no lo permitió.
+    AsyncFunction("olvidar") { mac: String, promise: Promise ->
+      cola.execute {
+        responder(promise) {
+          val dispositivo = adaptador!!.getRemoteDevice(mac)
+          // Android no ofrece una función pública para esto
+          dispositivo.javaClass.getMethod("removeBond").invoke(dispositivo)
+          esperar(5_000) { dispositivo.bondState == BluetoothDevice.BOND_NONE }
+        }
+      }
+    }
+
+    // Busca impresoras cercanas que aún no están emparejadas (unos 12 segundos).
     AsyncFunction("buscar") { promise: Promise -> buscar(promise) }
 
     // Convierte el logo a puntos blancos y negros. null si no se puede leer.
@@ -112,10 +136,58 @@ class ImpresoraBluetoothModule : Module() {
 
   private fun describir(dispositivo: BluetoothDevice) = mapOf(
     "name" to dispositivo.name,
-    "address" to dispositivo.address,
-    "esImpresora" to
-      (dispositivo.bluetoothClass?.majorDeviceClass == BluetoothClass.Device.Major.IMAGING)
+    "address" to dispositivo.address
   )
+
+  /**
+   * Una impresora se reconoce por su nombre (PT-210 y similares) o por el tipo
+   * que anuncia. Muchas térmicas baratas no anuncian ninguno, por eso el nombre
+   * también cuenta; pero si dice ser teléfono, bocina, etc., nunca aparece.
+   */
+  private fun esImpresora(dispositivo: BluetoothDevice): Boolean {
+    // Solo Bluetooth de baja energía: no acepta la conexión que usa la impresión
+    if (dispositivo.type == BluetoothDevice.DEVICE_TYPE_LE) return false
+    val nombre = dispositivo.name.orEmpty()
+    if (PT210.containsMatchIn(nombre)) return true
+
+    val clase = dispositivo.bluetoothClass
+    return when (clase?.majorDeviceClass) {
+      BluetoothClass.Device.Major.IMAGING -> {
+        val subtipo = (clase?.deviceClass ?: 0) and 0xF0 // 0x80 impresora; 0x10-0x40 pantalla, cámara, escáner
+        subtipo == 0 || subtipo and 0x80 != 0
+      }
+      null, BluetoothClass.Device.Major.MISC, BluetoothClass.Device.Major.UNCATEGORIZED ->
+        NOMBRE_IMPRESORA.containsMatchIn(nombre)
+      else -> false
+    }
+  }
+
+  private fun esperar(maximoMs: Long, listo: () -> Boolean): Boolean {
+    val fin = SystemClock.elapsedRealtime() + maximoMs
+    while (SystemClock.elapsedRealtime() < fin) {
+      if (listo()) return true
+      Thread.sleep(150)
+    }
+    return listo()
+  }
+
+  /** Espera a que el usuario acepte o escriba el PIN; termina antes si cancela. */
+  private fun esperarEmparejado(dispositivo: BluetoothDevice): Boolean {
+    esperar(3_000) { dispositivo.bondState != BluetoothDevice.BOND_NONE }
+    esperar(40_000) { dispositivo.bondState != BluetoothDevice.BOND_BONDING }
+    return dispositivo.bondState == BluetoothDevice.BOND_BONDED
+  }
+
+  private fun responder(promise: Promise, accion: () -> Boolean) {
+    try {
+      promise.resolve(accion())
+    } catch (e: SecurityException) {
+      promise.reject("SIN_PERMISO", "Falta el permiso de Bluetooth", e)
+    } catch (e: Exception) {
+      Log.w(TAG, "Emparejar/olvidar falló", e)
+      promise.resolve(false)
+    }
+  }
 
   private fun buscar(promise: Promise) {
     val bt = adaptador
@@ -126,7 +198,7 @@ class ImpresoraBluetoothModule : Module() {
     cancelarBusqueda?.invoke()
 
     val ctx = contexto
-    val encontrados = LinkedHashMap<String, Map<String, Any?>>()
+    val encontrados = LinkedHashMap<String, BluetoothDevice>()
     var terminada = false
     lateinit var receptor: BroadcastReceiver
 
@@ -136,7 +208,12 @@ class ImpresoraBluetoothModule : Module() {
       cancelarBusqueda = null
       runCatching { ctx.unregisterReceiver(receptor) }
       runCatching { bt.cancelDiscovery() }
-      promise.resolve(encontrados.values.toList())
+      // Se filtra al final: el nombre de algunos llega después de encontrarlos
+      promise.resolve(
+        encontrados.values
+          .filter { it.bondState != BluetoothDevice.BOND_BONDED && esImpresora(it) }
+          .map { describir(it) }
+      )
     }
 
     receptor = object : BroadcastReceiver() {
@@ -145,9 +222,7 @@ class ImpresoraBluetoothModule : Module() {
           BluetoothDevice.ACTION_FOUND -> {
             @Suppress("DEPRECATION")
             val d: BluetoothDevice? = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
-            if (d != null && d.bondState != BluetoothDevice.BOND_BONDED) {
-              encontrados[d.address] = describir(d)
-            }
+            if (d != null) encontrados[d.address] = d
           }
           BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> terminar()
         }
@@ -358,6 +433,11 @@ class ImpresoraBluetoothModule : Module() {
     const val TAMANO_BLOQUE = 512
     const val MAXIMO_BUSQUEDA_MS = 15_000L
     const val MAXIMO_CONEXION_MS = 12_000L
+    val PT210 = Regex("PT-?_? ?210", RegexOption.IGNORE_CASE)
+    val NOMBRE_IMPRESORA = Regex(
+      "print|impresora|thermal|^(PT|MPT|MTP|RPP|POS|ZJ|XP)[-_ ]?[0-9I]",
+      RegexOption.IGNORE_CASE
+    )
     val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
   }
 }

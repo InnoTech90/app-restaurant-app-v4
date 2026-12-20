@@ -495,8 +495,8 @@ export default function Configuraciones() {
           <ConfigItem
             icon="text-outline"
             iconColor={gb.purple550}
-            titulo="Tamaño de letra en ticket"
-            subtitulo="Ajusta el tamaño del texto impreso"
+            titulo="Tamaño de letra en la comanda"
+            subtitulo="Solo cambia los artículos en la comanda de cocina o barra"
           >
             <Select
               options={tamañoFuentes}

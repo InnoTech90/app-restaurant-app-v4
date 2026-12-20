@@ -13,6 +13,10 @@ const MENSAJES = {
     MAC_INVALIDA: 'La impresora guardada no es válida. Desvincúlala y vuelve a vincularla en Impresoras.',
     SIN_CONEXION:
         'La impresora no respondió. Revisa que esté encendida, cerca, con papel y que otra tablet no la esté usando.',
+    SIN_EMPAREJAR:
+        'No se pudo emparejar. Enciende la impresora, acércala y escribe su PIN cuando Android lo pida (normalmente 0000 o 1234).',
+    SIN_OLVIDAR:
+        'Android no permitió quitarla desde la app. Quítala en Ajustes → Bluetooth → Olvidar y vuelve a buscar.',
     ENVIO_INTERRUMPIDO: 'Se perdió la conexión con la impresora mientras imprimía. Intenta de nuevo.',
 };
 
@@ -50,26 +54,34 @@ const preparar = async (opciones) => {
     if (!(await ImpresoraBluetooth.encender())) throw new ErrorImpresion('BLUETOOTH_APAGADO');
 };
 
-/** Dispositivos emparejados en Ajustes de Android; las impresoras van primero. */
-export const listarEmparejadas = async () => {
+const pedir = async (accion, opciones) => {
     try {
-        await preparar();
-        const lista = await ImpresoraBluetooth.emparejadas();
-        return [...lista].sort((a, b) => Number(b.esImpresora) - Number(a.esImpresora));
+        await preparar(opciones);
+        return await accion();
     } catch (e) {
         throw convertirError(e);
     }
 };
 
-/** Busca dispositivos cercanos sin emparejar (tarda unos 12 segundos). */
-export const buscarCercanas = async () => {
-    try {
-        await preparar({ paraBuscar: true });
-        return await ImpresoraBluetooth.buscar();
-    } catch (e) {
-        throw convertirError(e);
-    }
-};
+// El módulo nativo solo regresa impresoras: ni teléfonos, ni bocinas, etc.
+
+/** Impresoras emparejadas en Ajustes de Android: [{ name, address }]. */
+export const listarEmparejadas = () => pedir(() => ImpresoraBluetooth.emparejadas());
+
+/** Busca impresoras cercanas sin emparejar (tarda unos 12 segundos). */
+export const buscarCercanas = () => pedir(() => ImpresoraBluetooth.buscar(), { paraBuscar: true });
+
+/** Empareja una impresora encontrada; Android le pide el PIN al usuario. */
+export const emparejar = (mac) =>
+    pedir(async () => {
+        if (!(await ImpresoraBluetooth.emparejar(mac))) throw new ErrorImpresion('SIN_EMPAREJAR');
+    });
+
+/** Quita la impresora de los dispositivos emparejados de Android. */
+export const olvidar = (mac) =>
+    pedir(async () => {
+        if (!(await ImpresoraBluetooth.olvidar(mac))) throw new ErrorImpresion('SIN_OLVIDAR');
+    });
 
 export const normalizarMac = (mac) => String(mac ?? '').trim().toUpperCase().replace(/-/g, ':');
 

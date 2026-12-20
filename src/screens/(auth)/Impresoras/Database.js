@@ -51,6 +51,16 @@ export class Database {
     }
 
 
+    /** Quita una impresora olvidada de todos los puntos que la usaban. */
+    static async quitarImpresora(mac) {
+        return withDb("Impresoras.quitarImpresora", (db) =>
+            db.runAsync(
+                `UPDATE PUNTOS_IMPRESION SET ID_IMPRESORA = NULL WHERE UPPER(ID_IMPRESORA) = ?`,
+                [String(mac).toUpperCase()],
+            ),
+        );
+    }
+
     static async desvincularImpresora(id) {
         return withDb("Impresoras.desvincularImpresora", async (db) => {
 

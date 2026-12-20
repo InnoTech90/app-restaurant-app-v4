@@ -76,7 +76,11 @@ const VistaTicket = () => {
           totales: EJEMPLO.totales,
           metodoPago: EJEMPLO.metodoPago,
         })
-      : construirLineasPreparacion({ ...EJEMPLO, punto: { NOMBRE: "Cocina" } });
+      : construirLineasPreparacion({
+          ...EJEMPLO,
+          punto: { NOMBRE: "Cocina" },
+          letra: config.letraArticulos,
+        });
 
   return (
     <ScrollView

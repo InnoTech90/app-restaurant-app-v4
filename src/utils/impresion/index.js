@@ -200,7 +200,13 @@ export const imprimirComanda = async ({ comanda, articulos, mesa }) => {
         for (const [mac, gruposMac] of porImpresora) {
             const tickets = gruposMac.map(({ punto, renglones }) =>
                 acomodarEnPapel(
-                    construirLineasPreparacion({ punto, comanda, mesa, articulos: renglones }),
+                    construirLineasPreparacion({
+                        punto,
+                        comanda,
+                        mesa,
+                        articulos: renglones,
+                        letra: config.letraArticulos,
+                    }),
                     config.formato,
                 ),
             );

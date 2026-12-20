@@ -10,18 +10,13 @@
 // Las impresoras térmicas miden en puntos (8 por milímetro).
 const PUNTOS_POR_PAPEL = { 58: 384, 80: 576 };
 
-// Tamaño elegido en la tablet → letra de la impresora, en puntos.
-const LETRAS = {
-    pequena: { fuente: 1, anchoLetra: 9, altoLetra: 17, interlineado: 23, altoMinimo: 1 },
-    mediana: { fuente: 0, anchoLetra: 12, altoLetra: 24, interlineado: 31, altoMinimo: 1 },
-    grande: { fuente: 0, anchoLetra: 12, altoLetra: 24, interlineado: 31, altoMinimo: 2 },
-};
+// Letra normal de la impresora, en puntos.
+const LETRA = { anchoLetra: 12, altoLetra: 24, interlineado: 31 };
 
-/** Medidas del papel y la letra. `columnas` = letras normales que caben en un renglón. */
-export const crearFormato = ({ papel = 58, letra = 'mediana' } = {}) => {
+/** Medidas del papel. `columnas` = letras normales que caben en un renglón. */
+export const crearFormato = ({ papel = 58 } = {}) => {
     const puntos = PUNTOS_POR_PAPEL[papel] ?? PUNTOS_POR_PAPEL[58];
-    const medidas = LETRAS[letra] ?? LETRAS.mediana;
-    return { ...medidas, puntos, columnas: Math.floor(puntos / medidas.anchoLetra) };
+    return { ...LETRA, puntos, columnas: Math.floor(puntos / LETRA.anchoLetra) };
 };
 
 /** Grosor en puntos de cada raya y el aire que lleva arriba y abajo. */
@@ -88,6 +83,7 @@ export const limpiar = (valor) =>
  *   logo            → logo de la sucursal
  * Opcionales de texto:
  *   size: 'lg' letra alta · 'xl' alta y ancha (si no cabe, baja sola a 'lg')
+ *         '2x' alta y ancha siempre, en los renglones que haga falta
  *   bold · invert (letra blanca en franja negra)
  *   indent (sangría en letras) · marca (texto dentro de la sangría, p. ej. la cantidad)
  */
@@ -269,8 +265,9 @@ export const acomodarEnPapel = (lineas, formato = crearFormato()) => {
             continue;
         }
 
-        const ancho = linea.size === 'xl' && cabeAncha(linea, formato.columnas) ? 2 : 1;
-        const alto = Math.max(linea.size ? 2 : 1, formato.altoMinimo);
+        const ancha = linea.size === '2x' || (linea.size === 'xl' && cabeAncha(linea, formato.columnas));
+        const ancho = ancha ? 2 : 1;
+        const alto = linea.size ? 2 : 1;
         const letras = Math.floor(formato.columnas / ancho);
         const margen = linea.invert ? 1 : 0; // aire a los lados dentro de la franja negra
         const util = letras - margen * 2;
