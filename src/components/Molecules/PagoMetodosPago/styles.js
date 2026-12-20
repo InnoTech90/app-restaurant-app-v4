@@ -24,12 +24,15 @@ export const s = StyleSheet.create({
         gap: normalize(8),
     },
     btnContainer: {
+        flexGrow: 1,
+        flexBasis: normalize(100),
         borderRadius: normalize(10),
         overflow: "hidden",
     },
     btn: {
-        width: normalize(78),
-        height: normalize(60),
+        width: "100%",
+        minHeight: normalize(64),
+        paddingHorizontal: normalize(6),
         alignItems: "center",
         justifyContent: "center",
         gap: normalize(4),
@@ -43,7 +46,7 @@ export const s = StyleSheet.create({
         backgroundColor: gb.blue550 + "14",
     },
     btnTexto: {
-        fontSize: normalize(10),
+        fontSize: normalize(12),
         fontWeight: "600",
         color: gb.gray600,
         textAlign: "center",

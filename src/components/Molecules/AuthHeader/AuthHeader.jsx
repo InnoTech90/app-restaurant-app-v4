@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { usePathname } from "expo-router";
+import { usePathname, useRouter, useSegments } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   AppState,
@@ -16,6 +16,7 @@ import {
   AUTH_HEADER_REFRESH_EVENT,
   AUTH_HEADER_TITLE_KEY,
 } from "../../../utils/authHeaderTitle";
+import { irAPedidosEnLinea } from "../../../utils/digitalOrders/navegacion";
 import ButtonMesas from "../../atoms/ButtonMesas/ButtonMesas";
 import CampanaPedidos from "../CampanaPedidos/CampanaPedidos";
 import { s } from "./styles";
@@ -53,6 +54,8 @@ const AuthHeader = ({ navigation, route, options }) => {
     };
   }, []);
   const pathname = usePathname();
+  const router = useRouter();
+  const segments = useSegments();
   const tituloBase = options?.title
     ? options.title.toUpperCase()
     : pathname.replace("/", "").toUpperCase() || "INICIO";
@@ -131,7 +134,7 @@ const AuthHeader = ({ navigation, route, options }) => {
 
         <View style={s.rightActions}>
           <CampanaPedidos
-            onVerPedidos={() => navigation.navigate("PedidoEnLinea/index")}
+            onVerPedidos={() => irAPedidosEnLinea(router, segments)}
           />
           <ButtonMesas variante="sobreColor" />
         </View>

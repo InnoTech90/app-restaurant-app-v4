@@ -33,6 +33,24 @@ export const s = StyleSheet.create({
     color: gb.gray400,
     textTransform: "uppercase",
   },
+  columnaCantidad: {
+    width: normalize(100),
+    textAlign: "center",
+  },
+  columnaCantidadFija: {
+    width: normalize(50),
+  },
+  columnaTotal: {
+    minWidth: normalize(68),
+    textAlign: "right",
+  },
+  cantidadFija: {
+    width: normalize(50),
+    textAlign: "center",
+    fontSize: normalize(15),
+    fontWeight: "700",
+    color: gb.gray800,
+  },
   articuloCard: {
     backgroundColor: gb.gray50,
   },
@@ -74,7 +92,7 @@ export const s = StyleSheet.create({
     fontSize: normalize(13),
     fontWeight: "700",
     color: gb.blue550,
-    minWidth: normalize(52),
+    minWidth: normalize(68),
     textAlign: "right",
   },
   btnEliminarContainer: {

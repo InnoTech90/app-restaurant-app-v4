@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   FlatList,
@@ -22,23 +22,21 @@ import {
 import { confirmarAviso, mostrarAviso } from "../../../utils/avisoModal";
 import { aplicarPedido } from "../../../utils/digitalOrders/badgeStore";
 import { subscribeDigitalOrders } from "../../../utils/digitalOrders/socket";
-import {
-  listColumns,
-  normalize,
-} from "../../../utils/funcionesMaquetado/responsiveWH";
+import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { color } from "../../../utils/theme";
 import PedidoEnLineaDatabase from "./database";
+import { completarPedido, conciliarPedidos } from "./flujo";
 import { integracionPedidosEnLinea } from "./integracion";
-import { s } from "./styles";
+import { columnas, s } from "./styles";
 
 // `historial`: no vienen en la lista de activos y se piden aparte.
 const FILTROS = [
-  { key: "active", label: "Activos", icono: "flash" },
-  { key: "pending", label: "Pendientes", icono: "time" },
-  { key: "preparing", label: "Preparación", icono: "flame" },
-  { key: "ready", label: "Listos", icono: "bag-check" },
-  { key: "completed", label: "Completados", icono: "checkmark-done", historial: true },
-  { key: "cancelled", label: "Cancelados", icono: "close-circle", historial: true },
+  { key: "active", label: "Activos" },
+  { key: "pending", label: "Pendientes" },
+  { key: "preparing", label: "Preparación" },
+  { key: "ready", label: "Listos" },
+  { key: "completed", label: "Completados", historial: true },
+  { key: "cancelled", label: "Cancelados", historial: true },
 ];
 
 const VACIOS = {
@@ -50,10 +48,15 @@ const VACIOS = {
   cancelled: "No hay pedidos cancelados",
 };
 
+const SIN_COMANDAS = new Map();
+
 export default function PedidoEnLinea() {
+  const router = useRouter();
   const [filtro, setFiltro] = useState(FILTROS[0]);
   const [activos, setActivos] = useState([]);
   const [historial, setHistorial] = useState([]);
+  // Comandas abiertas en este dispositivo, por id de pedido.
+  const [comandas, setComandas] = useState(SIN_COMANDAS);
   const [loading, setLoading] = useState(false);
   const [actualizando, setActualizando] = useState(null);
   // Solo cuenta la última consulta (cambio rápido de pestaña, socket).
@@ -81,7 +84,10 @@ export default function PedidoEnLinea() {
           filtro.historial ? integracionPedidosEnLinea.listar(filtro.key) : [],
         ]);
         if (!vigente()) return;
-        setActivos(enCurso);
+        const conciliado = await conciliarPedidos(enCurso);
+        if (!vigente()) return;
+        setComandas(conciliado.comandas);
+        setActivos(enCurso.filter((p) => !conciliado.completados.has(p.id)));
         setHistorial(anteriores);
       } catch (error) {
         if (silencioso || !vigente()) return;
@@ -114,9 +120,50 @@ export default function PedidoEnLinea() {
     setFiltro(nuevo);
   };
 
-  const onUpdateStatus = async (order, status) => {
-    const id = order?.id;
-    if (status === "cancelled") {
+  const ejecutar = async (order, accion, tarea) => {
+    setActualizando({ id: order.id, accion });
+    try {
+      await tarea();
+    } catch (error) {
+      mostrarAviso({
+        type: "danger",
+        title: "No se pudo actualizar",
+        message:
+          obtenerMensajeErrorRed(error?.cause ?? error, error?.message) ||
+          "No se pudo actualizar el pedido.",
+      });
+      // Pudo atenderse en otro dispositivo.
+      cargar({ silencioso: true });
+    } finally {
+      setActualizando(null);
+    }
+  };
+
+  const cambiarEstatus = async (order, status) =>
+    aplicarPedido(
+      await integracionPedidosEnLinea.actualizarEstatus(order.id, status),
+    );
+
+  /** Mismo proceso que una mesa: comanda → imprimir → pagar. */
+  const abrir = (order, pantalla) =>
+    ejecutar(order, pantalla, async () => {
+      if (order.status === "pending") await cambiarEstatus(order, "preparing");
+
+      const { idComanda, cerrada } =
+        await PedidoEnLineaDatabase.abrirComanda(order);
+      if (cerrada) {
+        await completarPedido(order.id);
+        await cargar();
+        return;
+      }
+      router.push({
+        pathname: `/PedidoEnLinea/${pantalla}`,
+        params: { id_comanda: String(idComanda) },
+      });
+    });
+
+  const onAccion = async (order, accion) => {
+    if (accion === "rechazar") {
       const ok = await confirmarAviso({
         title: "Rechazar pedido",
         message: `El pedido de ${order.customerName} se cancelará y no se podrá recuperar.`,
@@ -124,58 +171,34 @@ export default function PedidoEnLinea() {
         cancelText: "Volver",
       });
       if (!ok) return;
-    }
-    setActualizando({ id, status });
-    try {
-      if (status === "completed") {
-        const detalle =
-          (await integracionPedidosEnLinea.detalle(id).catch(() => null)) ||
-          order;
-        const registro =
-          await PedidoEnLineaDatabase.registrarVentaDesdePedido(detalle);
-
-        if (!registro?.ok) {
-          if (registro?.code === "CAJA_CERRADA") {
-            mostrarAviso({
-              type: "warning",
-              title: "Caja cerrada",
-              message:
-                "Abre la caja antes de completar el pedido para registrarlo en ventas.",
-            });
-            return;
-          }
-          mostrarAviso({
-            type: "danger",
-            title: "No se registró la venta",
-            message: "No se pudo guardar el pedido en ventas.",
-          });
-          return;
-        }
-      }
-
-      aplicarPedido(
-        await integracionPedidosEnLinea.actualizarEstatus(id, status),
-      );
-      await cargar();
-
-      if (status === "completed") {
-        mostrarAviso({
-          type: "success",
-          title: "Pedido completado",
-          message: "Se registró en Ventas como pedido en línea.",
-        });
-      }
-    } catch (error) {
-      mostrarAviso({
-        type: "danger",
-        title: "No se pudo actualizar",
-        message:
-          obtenerMensajeErrorRed(error, error?.message) ||
-          "No se pudo actualizar el pedido.",
+      await ejecutar(order, accion, async () => {
+        await cambiarEstatus(order, "cancelled");
+        await cargar();
       });
-    } finally {
-      setActualizando(null);
+      return;
     }
+    if (accion === "listo") {
+      await ejecutar(order, accion, async () => {
+        await cambiarEstatus(order, "ready");
+        await cargar();
+      });
+      return;
+    }
+    await abrir(order, accion);
+  };
+
+  const onTocar = async (order) => {
+    if (order.status === "pending") {
+      const ok = await confirmarAviso({
+        type: "warning",
+        title: "Aceptar pedido",
+        message: `¿Aceptar el pedido de ${order.customerName} y abrir su comanda?`,
+        confirmText: "Aceptar",
+        cancelText: "Volver",
+      });
+      if (!ok) return;
+    }
+    await abrir(order, "Comanda");
   };
 
   const contar = (key) =>
@@ -193,7 +216,9 @@ export default function PedidoEnLinea() {
     <SafeAreaView edges={["bottom"]} style={s.pantalla}>
       <HeaderBar style={s.header}>
         <RecoverButton />
-        <Text style={s.headerTitle}>Pedidos en línea</Text>
+        <Text style={s.headerTitle} numberOfLines={1}>
+          Pedidos en línea
+        </Text>
         <Pressable
           style={s.refrescar}
           onPress={() => cargar()}
@@ -225,12 +250,10 @@ export default function PedidoEnLinea() {
                 accessibilityRole="tab"
                 accessibilityState={{ selected: activo }}
               >
-                <Ionicons
-                  name={item.icono}
-                  size={normalize(15)}
-                  color={activo ? color.textOnPrimary : color.textSecondary}
-                />
-                <Text style={[s.filtroTexto, activo && s.filtroTextoActivo]}>
+                <Text
+                  style={[s.filtroTexto, activo && s.filtroTextoActivo]}
+                  maxFontSizeMultiplier={1.15}
+                >
                   {item.label}
                 </Text>
                 {cantidad > 0 ? (
@@ -248,8 +271,8 @@ export default function PedidoEnLinea() {
         style={s.lista}
         data={pedidos}
         keyExtractor={(item) => item.id}
-        numColumns={listColumns}
-        columnWrapperStyle={listColumns > 1 ? s.fila : undefined}
+        numColumns={columnas}
+        columnWrapperStyle={columnas > 1 ? s.fila : undefined}
         contentContainerStyle={s.listContent}
         refreshControl={
           <RefreshControl
@@ -281,10 +304,12 @@ export default function PedidoEnLinea() {
           <View style={s.celda}>
             <PedidoEnLineaCard
               order={item}
-              onAction={onUpdateStatus}
+              comanda={comandas.get(item.id)}
+              onTocar={onTocar}
+              onAccion={onAccion}
               bloqueado={Boolean(actualizando)}
-              actualizando={
-                actualizando?.id === item.id ? actualizando.status : null
+              enProceso={
+                actualizando?.id === item.id ? actualizando.accion : null
               }
             />
           </View>

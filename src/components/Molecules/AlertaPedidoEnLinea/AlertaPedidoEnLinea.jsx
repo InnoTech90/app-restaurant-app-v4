@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -26,6 +26,7 @@ import {
   textoArticulos,
   textoEntrega,
 } from "../../../utils/digitalOrders/formato";
+import { irAPedidosEnLinea } from "../../../utils/digitalOrders/navegacion";
 import {
   detenerSonidoPedido,
   iniciarSonidoPedido,
@@ -41,6 +42,7 @@ import { s } from "./styles";
  */
 const AlertaPedidoEnLinea = () => {
   const router = useRouter();
+  const segments = useSegments();
   const { porAvisar } = usePedidosEnLinea();
   const pedido = porAvisar[0] ?? null;
   const id = pedido?.id ?? null;
@@ -68,7 +70,7 @@ const AlertaPedidoEnLinea = () => {
 
   const ver = () => {
     cerrarAvisosPedidos();
-    router.navigate("/PedidoEnLinea");
+    irAPedidosEnLinea(router, segments);
   };
 
   const aceptar = async () => {

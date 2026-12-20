@@ -46,6 +46,7 @@ const FilaArticulo = ({
   onEliminar,
   isFirst,
   disabled,
+  soloLectura,
 }) => {
   const comps = renglon.complementos ?? [];
   const descuento = descuentoRenglon(renglon);
@@ -65,27 +66,33 @@ const FilaArticulo = ({
             </Text>
           </View>
         </View>
-        <InputCantidad
-          value={renglon.CANTIDAD}
-          onChange={(val) => onCambiarCantidad?.(renglon, val)}
-          min={1}
-          small
-          disabled={disabled}
-          style={s.inputCantidad}
-        />
-        <Text style={s.articuloTotal}>${(renglon.TOTAL ?? 0).toFixed(2)}</Text>
-        <Button
-          style={s.btnEliminar}
-          styleContainer={s.btnEliminarContainer}
-          onPress={() => onEliminar?.(renglon)}
-          disabled={disabled}
-        >
-          <Ionicons
-            name="trash-outline"
-            size={normalize(14)}
-            color={disabled ? gb.gray400 : gb.red600}
+        {soloLectura ? (
+          <Text style={s.cantidadFija}>{renglon.CANTIDAD}</Text>
+        ) : (
+          <InputCantidad
+            value={renglon.CANTIDAD}
+            onChange={(val) => onCambiarCantidad?.(renglon, val)}
+            min={1}
+            small
+            disabled={disabled}
+            style={s.inputCantidad}
           />
-        </Button>
+        )}
+        <Text style={s.articuloTotal}>${(renglon.TOTAL ?? 0).toFixed(2)}</Text>
+        {!soloLectura && (
+          <Button
+            style={s.btnEliminar}
+            styleContainer={s.btnEliminarContainer}
+            onPress={() => onEliminar?.(renglon)}
+            disabled={disabled}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={normalize(14)}
+              color={disabled ? gb.gray400 : gb.red600}
+            />
+          </Button>
+        )}
       </View>
 
       {tieneAjustes && (
@@ -149,6 +156,7 @@ const PagoArticulos = ({
   onCambiarCantidad,
   onEliminarArticulo,
   disabled = false,
+  soloLectura = false,
 }) => (
   <View style={s.wrapper}>
     <Card
@@ -161,16 +169,17 @@ const PagoArticulos = ({
       <View style={s.body}>
         <View style={s.listaHeader}>
           <Text style={[s.listaHeaderTexto, { flex: 1 }]}>Artículo</Text>
-          <Text style={s.listaHeaderTexto}>Cant.</Text>
           <Text
             style={[
               s.listaHeaderTexto,
-              { minWidth: normalize(52), textAlign: "right" },
+              s.columnaCantidad,
+              soloLectura && s.columnaCantidadFija,
             ]}
           >
-            Total
+            Cant.
           </Text>
-          <View style={{ width: normalize(34) }} />
+          <Text style={[s.listaHeaderTexto, s.columnaTotal]}>Total</Text>
+          {!soloLectura && <View style={{ width: normalize(34) }} />}
         </View>
 
         {articulos.length === 0 ? (
@@ -184,6 +193,7 @@ const PagoArticulos = ({
               onEliminar={onEliminarArticulo}
               isFirst={idx === 0}
               disabled={disabled}
+              soloLectura={soloLectura}
             />
           ))
         )}

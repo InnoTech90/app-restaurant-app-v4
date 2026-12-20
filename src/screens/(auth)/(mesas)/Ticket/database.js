@@ -1,4 +1,8 @@
 import { withDb } from "../../../../utils/db";
+import {
+  conNombresDelPedido,
+  pedidoDeComanda,
+} from "../../../../utils/digitalOrders/comandaPedido";
 
 export default class Database {
   // estatus
@@ -14,7 +18,7 @@ export default class Database {
         `SELECT ca.* FROM COMANDA_ARTICULO ca WHERE ca.ID_COMANDA = ? ORDER BY ca.ID ASC`,
         [idComanda],
       );
-      return Promise.all(
+      const articulos = await Promise.all(
         renglones.map(async (renglon) => {
           const idArticulo = String(renglon.ID_ARTICULO ?? "").trim();
           let articulo = null;
@@ -52,6 +56,11 @@ export default class Database {
           };
         }),
       );
+      const comanda = await db.getFirstAsync(
+        `SELECT PEDIDO_DIGITAL FROM COMANDA WHERE ID = ?`,
+        [idComanda],
+      );
+      return conNombresDelPedido(articulos, pedidoDeComanda(comanda));
     });
   }
 

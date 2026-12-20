@@ -16,41 +16,23 @@ export const s = StyleSheet.create({
     borderRadius: radius.lg,
     overflow: "hidden",
   },
+  presionado: {
+    borderColor: color.primary,
+    backgroundColor: color.surfaceAlt,
+  },
   franja: {
-    height: normalize(5),
+    height: normalize(4),
   },
   contenido: {
     flexGrow: 1,
     padding: space.md,
     gap: space.md,
   },
-  encabezado: {
+  fila: {
     flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
     gap: space.sm,
-  },
-  icono: {
-    width: normalize(42),
-    height: normalize(42),
-    borderRadius: radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  encabezadoInfo: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: normalize(110),
-  },
-  cliente: {
-    color: color.title,
-    fontSize: font.md,
-    fontWeight: font.bold,
-  },
-  subtitulo: {
-    marginTop: 2,
-    color: color.textSecondary,
-    fontSize: font.xs,
   },
   estatus: {
     borderRadius: radius.pill,
@@ -61,109 +43,73 @@ export const s = StyleSheet.create({
     fontSize: font.xs,
     fontWeight: font.bold,
   },
-  articulos: {
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.background,
-  },
-  articulo: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: space.sm,
-  },
-  cantidad: {
-    minWidth: normalize(24),
-    height: normalize(24),
-    paddingHorizontal: normalize(5),
-    borderRadius: radius.sm,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: color.primaryDark,
-  },
-  cantidadTexto: {
-    color: color.textOnPrimary,
+  tiempo: {
+    flexShrink: 1,
+    paddingVertical: space.xs,
+    color: color.textSecondary,
     fontSize: font.xs,
+  },
+  cliente: {
+    flex: 1,
+    color: color.title,
+    fontSize: font.md,
     fontWeight: font.bold,
   },
-  articuloInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  articuloNombre: {
-    color: color.text,
-    fontSize: font.sm,
-    fontWeight: font.semibold,
-  },
-  complemento: {
-    color: color.textSecondary,
-    fontSize: font.xs,
-  },
-  notaArticulo: {
-    color: color.textSecondary,
-    fontSize: font.xs,
-    fontStyle: "italic",
-  },
-  importe: {
-    color: color.text,
-    fontSize: font.sm,
-  },
-  nota: {
-    flexDirection: "row",
-    gap: space.sm,
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.warningSoft,
-  },
-  notaTexto: {
-    flex: 1,
-    color: color.text,
-    fontSize: font.sm,
-  },
-  datos: {
-    gap: space.xs,
+  total: {
+    color: color.title,
+    fontSize: font.md,
+    fontWeight: font.bold,
   },
   dato: {
     flexDirection: "row",
     alignItems: "center",
-    gap: space.sm,
+    gap: space.xs,
+    marginTop: space.xs,
   },
   datoTexto: {
     flex: 1,
     color: color.textSecondary,
     fontSize: font.sm,
   },
-  // Al fondo: en dos columnas los botones quedan a la misma altura.
-  pie: {
-    marginTop: "auto",
-    gap: space.md,
+  impresa: {
+    color: color.success,
+    fontWeight: font.semibold,
   },
-  filaTotal: {
+  articulos: {
+    gap: space.xs,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.background,
+  },
+  articulo: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     gap: space.sm,
-    paddingTop: space.md,
-    borderTopWidth: 1,
-    borderTopColor: color.border,
   },
-  totalEtiqueta: {
-    flex: 1,
-    color: color.textSecondary,
+  cantidad: {
+    minWidth: normalize(22),
+    color: color.primaryDark,
     fontSize: font.sm,
-  },
-  total: {
-    color: color.title,
-    fontSize: font.lg,
     fontWeight: font.bold,
   },
+  articuloNombre: {
+    flex: 1,
+    color: color.text,
+    fontSize: font.sm,
+  },
+  mas: {
+    color: color.textSecondary,
+    fontSize: font.xs,
+  },
+  // Al fondo: en dos columnas los botones quedan a la misma altura.
   acciones: {
+    marginTop: "auto",
     flexDirection: "row",
     gap: space.sm,
   },
   accion: {
     flex: 1,
     minHeight: touch,
+    paddingHorizontal: space.xs,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -173,10 +119,14 @@ export const s = StyleSheet.create({
   accionPrincipal: {
     backgroundColor: color.primaryDark,
   },
+  accionNormal: {
+    backgroundColor: color.primarySoft,
+  },
   accionPeligro: {
     backgroundColor: color.dangerSoft,
   },
   accionTexto: {
+    flexShrink: 1,
     fontSize: font.sm,
     fontWeight: font.bold,
   },

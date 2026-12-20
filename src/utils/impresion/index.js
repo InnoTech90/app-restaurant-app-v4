@@ -107,6 +107,8 @@ export const imprimirCuenta = ({
             ...contenido,
             comanda: { folio: comanda?.FICHA, fecha: comanda?.FECHA, nota: comanda?.NOTA },
             mesa: mesa?.NOMBRE,
+            // Los pedidos en línea no tienen mesa: se imprime cómo se entregan.
+            lugar: mesa?.PEDIDO_EN_LINEA ? mesa.ENTREGA : undefined,
             cliente: cliente && {
                 nombre: cliente.NOMBRE,
                 direccion: cliente.DIRECCION,

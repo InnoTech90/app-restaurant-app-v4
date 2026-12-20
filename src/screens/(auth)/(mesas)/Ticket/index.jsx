@@ -29,16 +29,30 @@ import { s } from "./styles";
 import { color as tema } from "../../../../utils/theme";
 import { mostrarAviso } from "../../../../utils/avisoModal";
 import { imprimirComanda } from "../../../../utils/impresion";
+import {
+  clienteDePedido,
+  mesaDePedido,
+  notaDeVenta,
+  pedidoDeComanda,
+} from "../../../../utils/digitalOrders/comandaPedido";
+import { cancelarPedido } from "../../PedidoEnLinea/flujo";
 
+// Comanda de una mesa (`comanda` + `id_mesa`) o de un pedido en línea
+// (`id_comanda`): el pedido sigue el mismo proceso, pero sus artículos no se
+// editan porque ya los eligió el cliente.
 const Ticket = () => {
   const router = useRouter();
-  const { comanda: comandaRaw, id_mesa: idMesa } = useLocalSearchParams();
+  const {
+    comanda: comandaRaw,
+    id_mesa: idMesa,
+    id_comanda: idComandaPedido,
+  } = useLocalSearchParams();
   const comandaData = JSON.parse(comandaRaw ?? "null");
 
   const [articulos, setArticulos] = useState(comandaData?.articulos ?? []);
   const [nota, setNota] = useState(comandaData?.comanda?.NOTA ?? "");
-  const [mesa, setMesa] = useState(null);
-  const [cliente, setCliente] = useState(null);
+  const [mesaDb, setMesa] = useState(null);
+  const [clienteDb, setCliente] = useState(null);
   const [imprimiendo, setImprimiendo] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const [modalSinImpresora, setModalSinImpresora] = useState(false);
@@ -52,6 +66,11 @@ const Ticket = () => {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   const comanda = comandaDb ?? comandaData?.comanda;
+  const idComanda = comanda?.ID ?? (Number(idComandaPedido) || null);
+  const esPedido = !!idComandaPedido;
+  const pedido = useMemo(() => pedidoDeComanda(comanda), [comanda]);
+  const mesa = esPedido ? mesaDePedido(pedido) : mesaDb;
+  const cliente = esPedido ? clienteDePedido(pedido) : clienteDb;
   const bloqueada = Number(comanda?.ESTATUS) === 4;
   const soloProductosNuevos = Number(config?.SOLO_PRODUCTOS_NUEVOS) === 1;
   const articulosNuevos = useMemo(
@@ -112,11 +131,11 @@ const Ticket = () => {
     useCallback(() => {
       setAuthHeaderTitulo("Comanda");
       Database.getConfiguraciones().then(setConfig).catch(console.error);
-      if (!comanda?.ID) return;
+      if (!idComanda) return;
       let activa = true;
       Promise.all([
-        Database.getArticulosComanda(comanda.ID),
-        Database.getComanda(comanda.ID),
+        Database.getArticulosComanda(idComanda),
+        Database.getComanda(idComanda),
       ])
         .then(([lista, comandaActual]) => {
           if (!activa) return;
@@ -130,7 +149,7 @@ const Ticket = () => {
       return () => {
         activa = false;
       };
-    }, [comanda?.ID]),
+    }, [idComanda]),
   );
 
   const totalProductos = articulos.reduce(
@@ -247,10 +266,22 @@ const Ticket = () => {
     setOpenConfirmCancelar(false);
     setCancelando(true);
     try {
+      if (pedido) {
+        await cancelarPedido(pedido.id);
+        await Database.actualizarNota(comanda.ID, notaDeVenta(pedido, nota));
+      }
       await Database.cancelarComanda(comanda.ID);
-      router.replace("/Inicio");
+      if (esPedido) router.dismissTo("/PedidoEnLinea");
+      else router.replace("/Inicio");
     } catch (e) {
       console.error("Error cancelando comanda:", e);
+      if (esPedido) {
+        mostrarAviso({
+          type: "danger",
+          title: "No se pudo cancelar",
+          message: e?.message || "No se pudo cancelar el pedido.",
+        });
+      }
       setCancelando(false);
     }
   };
@@ -353,7 +384,11 @@ const Ticket = () => {
 
       const resultado = await imprimirComanda({
         comanda: { ...comanda, NOTA: nota },
-        articulos: articulosActuales,
+        // Un pedido ya impreso se reimprime completo.
+        articulos:
+          esPedido && preparacionImpresa
+            ? articulosActuales.map((a) => ({ ...a, IMPRESO: 0 }))
+            : articulosActuales,
         mesa,
       });
       if (resultado.sinImpresora) {
@@ -422,7 +457,7 @@ const Ticket = () => {
           <Pressable
             style={s.articuloInfo}
             onPress={() => handleEditarArticulo(renglon)}
-            disabled={soloLectura}
+            disabled={soloLectura || esPedido}
           >
             <Text style={s.articuloNombre} numberOfLines={2}>
               {renglon.articulo?.NOMBRE ?? "—"}
@@ -431,41 +466,47 @@ const Ticket = () => {
               <Text style={s.articuloPrecio}>
                 ${(renglon.PRECIO_VENTA ?? 0).toFixed(2)} c/u
               </Text>
-              {!soloLectura && (
+              {!soloLectura && !esPedido && (
                 <Text style={s.articuloEditarHint}> · Editar</Text>
               )}
             </View>
           </Pressable>
-          <InputCantidad
-            value={renglon.CANTIDAD}
-            onChange={(val) => handleCambiarCantidad(renglon, val)}
-            min={1}
-            small
-            disabled={soloLectura}
-            style={s.inputCantidad}
-          />
+          {esPedido ? (
+            <Text style={s.cantidadFija}>{renglon.CANTIDAD}</Text>
+          ) : (
+            <InputCantidad
+              value={renglon.CANTIDAD}
+              onChange={(val) => handleCambiarCantidad(renglon, val)}
+              min={1}
+              small
+              disabled={soloLectura}
+              style={s.inputCantidad}
+            />
+          )}
           <Text style={s.articuloTotal}>
             ${(renglon.TOTAL ?? 0).toFixed(2)}
           </Text>
-          <Button
-            style={s.btnEliminar}
-            styleContainer={s.btnEliminarContainer}
-            onPress={() => handleEliminarArticulo(renglon)}
-            disabled={soloLectura}
-          >
-            <Ionicons
-              name="trash-outline"
-              size={normalize(14)}
-              color={soloLectura ? gb.gray400 : gb.red600}
-            />
-          </Button>
+          {!esPedido && (
+            <Button
+              style={s.btnEliminar}
+              styleContainer={s.btnEliminarContainer}
+              onPress={() => handleEliminarArticulo(renglon)}
+              disabled={soloLectura}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={normalize(14)}
+                color={soloLectura ? gb.gray400 : gb.red600}
+              />
+            </Button>
+          )}
         </View>
 
         {tieneAjustes && (
           <Pressable
             style={s.ajustesLista}
             onPress={() => handleEditarArticulo(renglon)}
-            disabled={soloLectura}
+            disabled={soloLectura || esPedido}
           >
             {comps.length > 0 && (
               <View style={s.ajusteBloque}>
@@ -535,9 +576,11 @@ const Ticket = () => {
       <HeaderBar style={s.header}>
         <RecoverButton />
         <View style={s.headerCenter}>
-          <Text style={s.headerMesa}>{mesa?.NOMBRE ?? "Mesa"}</Text>
-          <Text style={s.headerSub}>
-            Folio #{comanda?.FICHA ?? "—"} · {fecha} {hora}
+          <Text style={s.headerMesa} numberOfLines={1}>
+            {mesa?.NOMBRE ?? (esPedido ? "Pedido en línea" : "Mesa")}
+          </Text>
+          <Text style={s.headerSub} numberOfLines={1}>
+            {mesa?.ENTREGA ? `${mesa.ENTREGA} · ` : ""}Folio #{comanda?.FICHA ?? "—"} · {fecha} {hora}
           </Text>
         </View>
         <Button
@@ -562,7 +605,9 @@ const Ticket = () => {
             size={normalize(16)}
             color={gb.green500}
           />
-          <Text style={s.clienteNombre}>{cliente.NOMBRE}</Text>
+          <Text style={s.clienteNombre}>
+            {esPedido ? cliente.DIRECCION || mesa.ENTREGA : cliente.NOMBRE}
+          </Text>
           {!!cliente.TELEFONO && (
             <Text style={s.clienteTelefono}>{cliente.TELEFONO}</Text>
           )}
@@ -628,7 +673,7 @@ const Ticket = () => {
           >
             {soloProductosNuevos && hayArticulosNuevos
               ? `Hay ${articulosNuevos.length} producto(s) nuevo(s) listo(s) para imprimir`
-              : soloProductosNuevos
+              : soloProductosNuevos && !esPedido
                 ? "Preparación impresa — agrega productos nuevos para imprimirlos"
                 : "Preparación impresa — solo visualización"}
           </Text>
@@ -683,10 +728,17 @@ const Ticket = () => {
         keyboardDismissMode="on-drag"
         ListHeaderComponent={
           <View style={s.listaHeader}>
-            <Text style={s.listaHeaderTexto}>Artículo</Text>
-            <Text style={s.listaHeaderTexto}>Cant.</Text>
-            <Text style={s.listaHeaderTexto}>Total</Text>
-            <View style={{ width: normalize(34) }} />
+            <Text style={[s.listaHeaderTexto, s.columnaArticulo]}>Artículo</Text>
+            <Text
+              style={[
+                s.listaHeaderTexto,
+                esPedido ? s.columnaCantidadFija : s.columnaCantidad,
+              ]}
+            >
+              Cant.
+            </Text>
+            <Text style={[s.listaHeaderTexto, s.columnaTotal]}>Total</Text>
+            {!esPedido && <View style={{ width: normalize(34) }} />}
           </View>
         }
         ListEmptyComponent={
@@ -731,7 +783,9 @@ const Ticket = () => {
                   size={normalize(20)}
                   color="#FFFFFF"
                 />
-                <Text style={s.btnImprimirTexto}>Editar impresión</Text>
+                <Text style={s.btnImprimirTexto}>
+                  {esPedido ? "Volver a imprimir" : "Editar impresión"}
+                </Text>
               </Button>
             )}
 
@@ -774,6 +828,7 @@ const Ticket = () => {
           <MesasNavButtons
             tabActiva="comanda"
             idMesa={idMesa}
+            idComandaPedido={idComandaPedido}
             comandaPayload={comandaPayload}
             tieneCliente={!!(cliente?.ID ?? comanda?.ID_CLIENTE)}
             onPressCliente={irClientes}

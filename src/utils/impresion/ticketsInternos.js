@@ -36,7 +36,13 @@ export const construirLineasPreparacion = ({
     const reimpresion = Number(comanda?.CONT_IMPRESO) || 0;
     const lineas = [
         nombreDelPunto(limpiar(punto?.NOMBRE) || 'Preparación'),
-        { kind: 'center', text: `Mesa ${limpiar(mesa?.NOMBRE) || '-'}`, size: 'xl', bold: true },
+        ...(mesa?.PEDIDO_EN_LINEA
+            ? [
+                  { kind: 'center', text: 'Pedido en línea', bold: true },
+                  { kind: 'center', text: mesa.ENTREGA, size: 'xl', bold: true },
+                  { kind: 'center', text: limpiar(mesa.NOMBRE), size: 'lg', bold: true },
+              ]
+            : [{ kind: 'center', text: `Mesa ${limpiar(mesa?.NOMBRE) || '-'}`, size: 'xl', bold: true }]),
         {
             kind: 'pair',
             left: limpiar(comanda?.FECHA).slice(0, 16) || '-',

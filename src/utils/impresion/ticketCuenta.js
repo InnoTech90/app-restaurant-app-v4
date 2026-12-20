@@ -183,6 +183,7 @@ export const construirLineasCuenta = ({
     comanda = {},
     logo,
     mesa,
+    lugar,
     cliente,
     articulos = [],
     totales = {},
@@ -223,7 +224,7 @@ export const construirLineasCuenta = ({
     raya({ fuerte: true });
 
     // Datos de la comanda
-    const textoMesa = `Mesa ${limpiar(mesa) || '-'}`;
+    const textoMesa = limpiar(lugar) || `Mesa ${limpiar(mesa) || '-'}`;
     if (ver.showFolio) par(textoMesa, `Folio ${comanda?.folio ?? '-'}`, { size: 'lg', bold: true });
     else izquierda(textoMesa, { size: 'lg', bold: true });
     izquierda(comanda?.fecha);

@@ -1,13 +1,21 @@
 import { StyleSheet } from "react-native";
 import {
-  contentPaddingH,
   isTablet,
-  listColumns,
   normalize,
+  wp,
 } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { color, font, radius, space } from "../../../utils/theme";
 
-const MARGEN = contentPaddingH + normalize(isTablet ? 16 : 12);
+const MARGEN = normalize(12);
+const ANCHO_LISTA = wp(100) - MARGEN * 2;
+const ANCHO_MIN_TARJETA = normalize(240);
+
+// Según lo que cabe: una tablet de 7" con dos columnas aplastaba el texto.
+export const columnas = Math.max(
+  1,
+  Math.floor((ANCHO_LISTA + space.md) / (ANCHO_MIN_TARJETA + space.md)),
+);
+const ANCHO_TARJETA = (ANCHO_LISTA - space.md * (columnas - 1)) / columnas;
 
 export const s = StyleSheet.create({
   pantalla: {
@@ -23,6 +31,8 @@ export const s = StyleSheet.create({
     justifyContent: "space-between",
   },
   headerTitle: {
+    flex: 1,
+    textAlign: "center",
     color: color.title,
     fontSize: font.lg,
     fontWeight: font.bold,
@@ -41,6 +51,7 @@ export const s = StyleSheet.create({
     borderBottomColor: color.border,
   },
   filtros: {
+    flexGrow: 1,
     gap: space.sm,
     paddingHorizontal: MARGEN,
     paddingVertical: space.md,
@@ -48,6 +59,8 @@ export const s = StyleSheet.create({
   filtro: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    flexGrow: 1,
     gap: space.xs,
     minHeight: normalize(38),
     paddingHorizontal: space.md,
@@ -98,8 +111,9 @@ export const s = StyleSheet.create({
   fila: {
     gap: space.md,
   },
-  // Con dos columnas, un pedido solo no se estira a todo el ancho.
-  celda: listColumns > 1 ? { flex: 1, maxWidth: "49%" } : {},
+  celda: {
+    width: ANCHO_TARJETA,
+  },
   empty: {
     flex: 1,
     alignItems: "center",

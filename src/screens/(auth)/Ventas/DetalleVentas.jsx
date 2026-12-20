@@ -13,6 +13,10 @@ import CardProductoVenta from "../../../components/Molecules/CardProductoVenta/C
 import InformacionOrden from "../../../components/Molecules/InformacionOrden/InformacionOrden";
 import NipModal from "../../../components/Molecules/NipModal/NipModal";
 import { mostrarAviso } from "../../../utils/avisoModal";
+import {
+  mesaDePedido,
+  pedidoDeComanda,
+} from "../../../utils/digitalOrders/comandaPedido";
 import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { gb } from "../../globalStyles";
 import { imprimirCuenta } from "../../../utils/impresion";
@@ -154,7 +158,9 @@ const DetalleVentas = () => {
     if (!comanda || imprimiendo) return;
     setImprimiendo(true);
     try {
-      const mesa = { NOMBRE: comanda.MESA_NOMBRE ?? "—" };
+      const mesa = mesaDePedido(pedidoDeComanda(comanda)) ?? {
+        NOMBRE: comanda.MESA_NOMBRE ?? "—",
+      };
       const cliente = comanda.CLIENTE_NOMBRE
         ? {
             NOMBRE: comanda.CLIENTE_NOMBRE,

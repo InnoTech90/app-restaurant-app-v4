@@ -11,6 +11,7 @@ import { s } from "./styles";
  * Barra inferior de navegación entre Clientes / Menu / Comanda / Pagar.
  * @param {"cliente"|"menu"|"comanda"|"pagar"} tabActiva
  * @param {string} idMesa
+ * @param {string} idComandaPedido - pedido en línea: solo muestra Comanda y Pagar
  * @param {object|null} comandaPayload - { comanda, articulos, totalComanda } para Ticket/Pago
  * @param {boolean} tieneCliente
  * @param {() => void} onPressCliente
@@ -18,6 +19,7 @@ import { s } from "./styles";
 const MesasNavButtons = ({
   tabActiva = "menu",
   idMesa,
+  idComandaPedido,
   comandaPayload = null,
   tieneCliente = false,
   onPressCliente,
@@ -47,6 +49,13 @@ const MesasNavButtons = ({
     }
     if (tabActiva === "comanda") return;
     if (!comandaPayload) return;
+    if (idComandaPedido) {
+      router.replace({
+        pathname: "/PedidoEnLinea/Comanda",
+        params: { id_comanda: idComandaPedido },
+      });
+      return;
+    }
     setAuthHeaderTitulo("Comanda");
     router.replace({
       pathname: "/Ticket",
@@ -64,6 +73,13 @@ const MesasNavButtons = ({
     }
     if (tabActiva === "pagar") return;
     if (!comandaPayload) return;
+    if (idComandaPedido) {
+      router.replace({
+        pathname: "/PedidoEnLinea/Pago",
+        params: { id_comanda: idComandaPedido },
+      });
+      return;
+    }
     setAuthHeaderTitulo("Pagar");
     router.replace({
       pathname: "/Pago",
@@ -83,41 +99,44 @@ const MesasNavButtons = ({
 
   return (
     <View style={s.containerButtons}>
-      <Button
-        styleContainer={s.botonAccionContainer}
-        style={[s.botonAccion, tabActiva === "cliente" && s.botonAccionActivo]}
-        onPress={onPressCliente}
-      >
-        <Ionicons
-          name="person-outline"
-          size={normalize(22)}
-          color={colorCliente}
-        />
-        <Text style={[s.botonAccionTexto, { color: colorCliente }]}>
-          Clientes
-        </Text>
-      </Button>
+      {!idComandaPedido && (
+        <>
+          <Button
+            styleContainer={s.botonAccionContainer}
+            style={[s.botonAccion, tabActiva === "cliente" && s.botonAccionActivo]}
+            onPress={onPressCliente}
+          >
+            <Ionicons
+              name="person-outline"
+              size={normalize(22)}
+              color={colorCliente}
+            />
+            <Text style={[s.botonAccionTexto, { color: colorCliente }]}>
+              Clientes
+            </Text>
+          </Button>
 
-      
-      <Button
-        styleContainer={s.botonAccionContainer}
-        style={[s.botonAccion, tabActiva === "menu" && s.botonAccionActivo]}
-        onPress={irMenu}
-      >
-        <Ionicons
-          name="menu-outline"
-          size={normalize(22)}
-          color={tabActiva === "menu" ? "#4F5FE0" : "#8A93B2"}
-        />
-        <Text
-          style={[
-            s.botonAccionTexto,
-            { color: tabActiva === "menu" ? "#4F5FE0" : "#8A93B2" },
-          ]}
-        >
-          Menú
-        </Text>
-      </Button>
+          <Button
+            styleContainer={s.botonAccionContainer}
+            style={[s.botonAccion, tabActiva === "menu" && s.botonAccionActivo]}
+            onPress={irMenu}
+          >
+            <Ionicons
+              name="menu-outline"
+              size={normalize(22)}
+              color={tabActiva === "menu" ? "#4F5FE0" : "#8A93B2"}
+            />
+            <Text
+              style={[
+                s.botonAccionTexto,
+                { color: tabActiva === "menu" ? "#4F5FE0" : "#8A93B2" },
+              ]}
+            >
+              Menú
+            </Text>
+          </Button>
+        </>
+      )}
 
       <Button
         styleContainer={s.botonAccionContainer}

@@ -43,6 +43,7 @@ import {
   useDigitalOrdersBadge,
   usePedidosEnLinea,
 } from "../../utils/digitalOrders/badgeStore";
+import { irAPedidosEnLinea } from "../../utils/digitalOrders/navegacion";
 import {
   attachDigitalOrderNotificationListeners,
   notificarPedidoEnSegundoPlano,
@@ -83,7 +84,7 @@ const DRAWER_ICONS = {
   "Ventas/index": "receipt-outline",
   "Caja/index": "cash-outline",
   "MiRestaurante/index": "storefront-outline",
-  "PedidoEnLinea/index": "bicycle-outline",
+  "PedidoEnLinea": "bicycle-outline",
   Clientes: "people-outline",
   Gastos: "wallet-outline",
   "Inventarios/index": "cube-outline",
@@ -534,7 +535,7 @@ export default function AuthLayout() {
       seccionAcceso: "restaurante",
     },
     {
-      name: "PedidoEnLinea/index",
+      name: "PedidoEnLinea",
       label: "Pedido en línea",
       title: "Pedido en línea",
       accesoLibre: true,
@@ -620,9 +621,6 @@ export default function AuthLayout() {
     { name: "PantallaDeCarga/styles" },
     { name: "PantallaDeCarga/database" },
     { name: "PantallaDeCarga/integracion" },
-    { name: "PedidoEnLinea/database" },
-    { name: "PedidoEnLinea/styles" },
-    { name: "PedidoEnLinea/integracion" },
   ];
 
   const ocultarDrawer = enPantallaLibre;
@@ -631,6 +629,10 @@ export default function AuthLayout() {
     revocarOtrasSecciones(screen.seccionAcceso ?? null);
 
     const navegar = () => {
+      if (screen.name === "PedidoEnLinea") {
+        irAPedidosEnLinea(router, segments);
+        return;
+      }
       if (screen.seccionAcceso) {
         autorizarSeccion(screen.seccionAcceso);
       }
@@ -747,7 +749,7 @@ export default function AuthLayout() {
             name={screen.name}
             options={{
               drawerLabel:
-                screen.name === "PedidoEnLinea/index"
+                screen.name === "PedidoEnLinea"
                   ? ({ color }) => (
                       <PedidoEnLineaDrawerLabel
                         color={color}
@@ -756,9 +758,11 @@ export default function AuthLayout() {
                     )
                   : screen.label,
               title: screen.title,
+              // Al salir y volver se muestra la lista, no la última comanda.
+              popToTopOnBlur: screen.name === "PedidoEnLinea",
               drawerIcon: drawerIcon(screen.name),
               ...(ocultarDrawer ||
-              (screen.name === "PedidoEnLinea/index" && !recibePedidos)
+              (screen.name === "PedidoEnLinea" && !recibePedidos)
                 ? {
                     drawerItemStyle: { display: "none" },
                     href: null,

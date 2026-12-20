@@ -1,241 +1,118 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { withDb } from "../../../utils/db";
-import { runDatabaseMigrations } from "../../../utils/databaseMigrations";
-import { Database as CajaDatabase } from "../Caja/dataBase";
+import VentasDatabase from "../Ventas/database";
 
 const aNumero = (valor, fallback = 0) => {
   const n = Number(valor);
   return Number.isFinite(n) ? n : fallback;
 };
 
+const insertarArticulo = async (db, idComanda, item) => {
+  const cantidad = aNumero(item.quantity, 1);
+  const precio = aNumero(item.unitPrice);
+  // Mismas cuentas que en mesas: SUBTOTAL sin complementos y TOTAL con ellos.
+  const complementos = (item.complements || []).map((c) => {
+    const piezas = aNumero(c.quantity, 1) * cantidad;
+    const precioComp = aNumero(c.unitPrice);
+    return { ...c, piezas, precioComp, total: piezas * precioComp };
+  });
+  const subtotal = precio * cantidad;
+  const total = complementos.reduce((suma, c) => suma + c.total, subtotal);
+
+  const { lastInsertRowId } = await db.runAsync(
+    `INSERT INTO COMANDA_ARTICULO (
+       ID_COMANDA, ID_ARTICULO, CANTIDAD_CANCELADOS, CANTIDAD,
+       PRECIO_VENTA, NOTA, DESCUENTO, SUBTOTAL, TOTAL, IMPRESO
+     ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0)`,
+    [idComanda, item.articleId, cantidad, precio, item.notes || "", subtotal, total],
+  );
+
+  for (const c of complementos) {
+    await db.runAsync(
+      `INSERT INTO COMANDA_COMPLEMENTO (
+         ID_COMANDA_ARTICULO, ID_COMPLEMENTO, CANTIDAD_CANCELADOS,
+         CANTIDAD, PRECIO_VENTA, NOTA, SUBTOTAL, TOTAL
+       ) VALUES (?, ?, 0, ?, ?, ?, ?, ?)`,
+      [
+        lastInsertRowId,
+        c.complementId,
+        c.piezas,
+        c.precioComp,
+        c.complementName || "",
+        c.total,
+        c.total,
+      ],
+    );
+  }
+};
+
 export default class PedidoEnLineaDatabase {
-  static async getComandaPorPedidoDigital(pedidoId) {
-    return withDb("PedidoEnLinea.getComandaPorPedidoDigital", async (db) => {
-      await runDatabaseMigrations(db);
-      return db.getFirstAsync(
-        `SELECT * FROM COMANDA WHERE ID_PEDIDO_DIGITAL = ? LIMIT 1`,
-        [pedidoId],
+  /**
+   * Comanda del pedido; la primera vez la crea abierta con lo que eligió el
+   * cliente. `cerrada`: en este dispositivo ya se cobró o se canceló.
+   * @returns {{ idComanda: number, cerrada: boolean }}
+   */
+  static async abrirComanda(order) {
+    const idSucursal = await AsyncStorage.getItem("qrCode");
+    const deviceKey = await AsyncStorage.getItem("deviceKey");
+
+    return withDb("PedidoEnLinea.abrirComanda", async (db) => {
+      const existente = await db.getFirstAsync(
+        `SELECT ID, ACTIVO FROM COMANDA WHERE ID_PEDIDO_DIGITAL = ? LIMIT 1`,
+        [order.id],
       );
+      if (existente) {
+        return {
+          idComanda: existente.ID,
+          cerrada: Number(existente.ACTIVO) === 0,
+        };
+      }
+
+      let idComanda = null;
+      await db.withTransactionAsync(async () => {
+        const { FICHA } = await db.getFirstAsync(
+          `SELECT COALESCE(MAX(FICHA), 0) + 1 AS FICHA FROM COMANDA`,
+        );
+        const { lastInsertRowId } = await db.runAsync(
+          `INSERT INTO COMANDA (
+             ID_SUCURSAL, DEVICE_KEY, FICHA, ESTATUS, ACTIVO, SINCRONIZADO,
+             NOTA, ORIGEN, ID_PEDIDO_DIGITAL, TIPO_ENTREGA, PEDIDO_DIGITAL
+           ) VALUES (?, ?, ?, 0, 1, 0, ?, 'ONLINE', ?, ?, ?)`,
+          [
+            idSucursal,
+            deviceKey,
+            FICHA,
+            order.notes || "",
+            order.id,
+            order.fulfillmentType === "delivery" ? "delivery" : "pickup",
+            JSON.stringify(order),
+          ],
+        );
+        idComanda = lastInsertRowId;
+        for (const item of order.items || []) {
+          await insertarArticulo(db, idComanda, item);
+        }
+      });
+      return { idComanda, cerrada: false };
     });
   }
 
-  static async registrarVentaDesdePedido(order) {
-    return withDb("PedidoEnLinea.registrarVentaDesdePedido", async (db) => {
-      await runDatabaseMigrations(db);
+  /** Comandas abiertas de pedidos en línea y las de los pedidos indicados. */
+  static async getComandas(idsPedidos = []) {
+    return withDb("PedidoEnLinea.getComandas", (db) =>
+      db.getAllAsync(
+        `SELECT ID, ID_PEDIDO_DIGITAL, ESTATUS, ACTIVO, CONT_IMPRESO
+         FROM COMANDA
+         WHERE ID_PEDIDO_DIGITAL IS NOT NULL
+           AND (ACTIVO = 1
+                OR ID_PEDIDO_DIGITAL IN (${idsPedidos.map(() => "?").join(",")}))`,
+        idsPedidos,
+      ),
+    );
+  }
 
-      if (!order?.id) {
-        return { ok: false, code: "PEDIDO_INVALIDO" };
-      }
-
-      const existente = await db.getFirstAsync(
-        `SELECT ID, ESTATUS, ACTIVO FROM COMANDA WHERE ID_PEDIDO_DIGITAL = ? LIMIT 1`,
-        [order.id],
-      );
-
-      if (existente && Number(existente.ACTIVO) === 0 && Number(existente.ESTATUS) === 1) {
-        return { ok: true, idComanda: existente.ID, alreadyExists: true };
-      }
-
-      const caja = await db.getFirstAsync(
-        `SELECT ID
-         FROM HISTORIAL_CAJA
-         WHERE ID_SUCURSAL = ? AND ESTATUS = 1
-         ORDER BY FECHA DESC
-         LIMIT 1`,
-        [await AsyncStorage.getItem("qrCode")],
-      );
-
-      if (!caja) {
-        return { ok: false, code: "CAJA_CERRADA" };
-      }
-
-      const idSucursal = await AsyncStorage.getItem("qrCode");
-      const deviceKey = await AsyncStorage.getItem("deviceKey");
-      const fichaRow = await db.getFirstAsync(
-        `SELECT COALESCE(MAX(FICHA), 0) + 1 AS NEXT_FICHA FROM COMANDA`,
-      );
-      const ficha = Number(fichaRow?.NEXT_FICHA) || 1;
-
-      let metodoPagoId = null;
-      let metodoPagoNombre = order.paymentMethodName || "Pedido en línea";
-
-      if (order.paymentMethodId) {
-        const metodo = await db.getFirstAsync(
-          `SELECT ID, NOMBRE, UUID
-           FROM METODO_PAGO
-           WHERE UUID = ? OR CAST(ID AS TEXT) = ?
-           LIMIT 1`,
-          [order.paymentMethodId, String(order.paymentMethodId)],
-        );
-        if (metodo) {
-          metodoPagoId = metodo.ID;
-          metodoPagoNombre = metodo.NOMBRE || metodoPagoNombre;
-        }
-      }
-
-      if (metodoPagoId == null) {
-        const fallback = await db.getFirstAsync(
-          `SELECT ID, NOMBRE FROM METODO_PAGO WHERE ACTIVO = 1 ORDER BY ID ASC LIMIT 1`,
-        );
-        if (fallback) {
-          metodoPagoId = fallback.ID;
-          metodoPagoNombre = fallback.NOMBRE || metodoPagoNombre;
-        }
-      }
-
-      const tipoEntrega =
-        order.fulfillmentType === "delivery" ? "delivery" : "pickup";
-      const notaPartes = [
-        "Pedido en línea",
-        order.customerName ? `Cliente: ${order.customerName}` : null,
-        order.customerPhone ? `Tel: ${order.customerPhone}` : null,
-        tipoEntrega === "delivery" ? "Delivery" : "Recoger",
-        order.deliveryAddress ? `Dir: ${order.deliveryAddress}` : null,
-        order.notes ? `Nota: ${order.notes}` : null,
-      ].filter(Boolean);
-
-      const subtotal = aNumero(order.subtotal, aNumero(order.total));
-      const costoEnvio = aNumero(order.shippingCost);
-      const total = aNumero(order.total, subtotal + costoEnvio);
-
-      let idComanda = existente?.ID ?? null;
-
-      if (idComanda) {
-        await db.runAsync(
-          `UPDATE COMANDA SET
-             ESTATUS = 1,
-             ACTIVO = 0,
-             FECHA_CIERRE = CURRENT_TIMESTAMP,
-             SINCRONIZADO = 0,
-             ORIGEN = 'ONLINE',
-             TIPO_ENTREGA = ?,
-             NOTA = ?,
-             FORMATO_PAGO = ?,
-             SUBTOTAL = ?,
-             DESCUENTO = 0,
-             PROPINA = 0,
-             COSTO_ENVIO = ?,
-             IMPUESTOS = 0,
-             TOTAL = ?,
-             DEVICE_KEY = COALESCE(DEVICE_KEY, ?)
-           WHERE ID = ?`,
-          [
-            tipoEntrega,
-            notaPartes.join(" · "),
-            metodoPagoNombre,
-            subtotal,
-            costoEnvio,
-            total,
-            deviceKey,
-            idComanda,
-          ],
-        );
-
-        await db.runAsync(`DELETE FROM COMANDA_PAGOS WHERE ID_COMANDA = ?`, [
-          idComanda,
-        ]);
-        await db.runAsync(
-          `DELETE FROM COMANDA_COMPLEMENTO
-           WHERE ID_COMANDA_ARTICULO IN (
-             SELECT ID FROM COMANDA_ARTICULO WHERE ID_COMANDA = ?
-           )`,
-          [idComanda],
-        );
-        await db.runAsync(`DELETE FROM COMANDA_ARTICULO WHERE ID_COMANDA = ?`, [
-          idComanda,
-        ]);
-      } else {
-        const insert = await db.runAsync(
-          `INSERT INTO COMANDA (
-             ID_SUCURSAL, ID_MESA, ID_CLIENTE, FICHA, ESTATUS, NOTA,
-             SINCRONIZADO, CONT_IMPRESO, DEVICE_KEY, PROPINA, COSTO_ENVIO,
-             FORMATO_PAGO, DESCUENTO, SUBTOTAL, IMPUESTOS, TOTAL, ACTIVO,
-             ORIGEN, ID_PEDIDO_DIGITAL, TIPO_ENTREGA
-           ) VALUES (?, NULL, NULL, ?, 1, ?, 0, 0, ?, 0, ?, ?, 0, ?, 0, ?, 0, 'ONLINE', ?, ?)`,
-          [
-            idSucursal,
-            ficha,
-            notaPartes.join(" · "),
-            deviceKey,
-            costoEnvio,
-            metodoPagoNombre,
-            subtotal,
-            total,
-            order.id,
-            tipoEntrega,
-          ],
-        );
-        idComanda = insert?.lastInsertRowId;
-      }
-
-      if (!idComanda) {
-        return { ok: false, code: "NO_SE_PUDO_CREAR" };
-      }
-
-      for (const item of order.items || []) {
-        const cantidad = aNumero(item.quantity, 1);
-        const precio = aNumero(item.unitPrice);
-        const lineTotal = aNumero(item.lineTotal, precio * cantidad);
-        const articleInsert = await db.runAsync(
-          `INSERT INTO COMANDA_ARTICULO (
-             ID_COMANDA, ID_ARTICULO, CANTIDAD_CANCELADOS, CANTIDAD,
-             PRECIO_VENTA, NOTA, DESCUENTO, SUBTOTAL, TOTAL, IMPRESO
-           ) VALUES (?, ?, 0, ?, ?, ?, 0, ?, ?, 0)`,
-          [
-            idComanda,
-            item.articleId,
-            cantidad,
-            precio,
-            item.notes || null,
-            lineTotal,
-            lineTotal,
-          ],
-        );
-
-        const idComandaArticulo = articleInsert?.lastInsertRowId;
-        if (!idComandaArticulo) continue;
-
-        for (const complement of item.complements || []) {
-          const compQty = aNumero(complement.quantity, 1);
-          const compPrice = aNumero(complement.unitPrice);
-          const compTotal = compPrice * compQty;
-          await db.runAsync(
-            `INSERT INTO COMANDA_COMPLEMENTO (
-               ID_COMANDA_ARTICULO, ID_COMPLEMENTO, CANTIDAD_CANCELADOS,
-               CANTIDAD, PRECIO_VENTA, NOTA, SUBTOTAL, TOTAL
-             ) VALUES (?, ?, 0, ?, ?, ?, ?, ?)`,
-            [
-              idComandaArticulo,
-              complement.complementId,
-              compQty,
-              compPrice,
-              complement.complementName || null,
-              compTotal,
-              compTotal,
-            ],
-          );
-        }
-      }
-
-      if (metodoPagoId != null) {
-        await db.runAsync(
-          `INSERT INTO COMANDA_PAGOS (ID_COMANDA, ID_METODO_PAGO, CANTIDAD)
-           VALUES (?, ?, ?)`,
-          [idComanda, metodoPagoId, total],
-        );
-      }
-
-      await CajaDatabase.registrarVentaEnCaja(db, {
-        idComanda,
-        lineas: [
-          {
-            metodo: metodoPagoNombre,
-            monto: total,
-          },
-        ],
-      });
-
-      return { ok: true, idComanda };
-    });
+  /** Quita la comanda de un pedido que se atendió en otro dispositivo. */
+  static async descartarComanda(idComanda) {
+    await VentasDatabase.eliminarVentas([idComanda]);
   }
 }

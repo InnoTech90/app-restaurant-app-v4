@@ -232,6 +232,12 @@ export async function runDatabaseMigrations(db) {
     "TIPO_ENTREGA",
     "ALTER TABLE COMANDA ADD COLUMN TIPO_ENTREGA NVARCHAR",
   );
+  await ensureColumn(
+    db,
+    "COMANDA",
+    "PEDIDO_DIGITAL",
+    "ALTER TABLE COMANDA ADD COLUMN PEDIDO_DIGITAL NVARCHAR",
+  );
 
   await ensureColumn(
     db,

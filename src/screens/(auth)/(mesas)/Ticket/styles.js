@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import { normalize } from "../../../../utils/funcionesMaquetado/responsiveWH";
+import { contentPaddingH, normalize } from "../../../../utils/funcionesMaquetado/responsiveWH";
 import { gb } from "../../../globalStyles";
 
 import { color as tema } from "../../../../utils/theme";
@@ -72,6 +72,7 @@ export const s = StyleSheet.create({
         flex: 1,
     },
     listaContent: {
+        paddingHorizontal: contentPaddingH,
         paddingBottom: normalize(20),
     },
     listaHeader: {
@@ -89,7 +90,28 @@ export const s = StyleSheet.create({
         fontWeight: "700",
         color: gb.gray400,
         textTransform: "uppercase",
+    },
+    columnaArticulo: {
         flex: 1,
+    },
+    columnaCantidad: {
+        width: normalize(110),
+        textAlign: "center",
+    },
+    columnaCantidadFija: {
+        width: normalize(50),
+        textAlign: "center",
+    },
+    columnaTotal: {
+        minWidth: normalize(68),
+        textAlign: "right",
+    },
+    cantidadFija: {
+        width: normalize(50),
+        textAlign: "center",
+        fontSize: normalize(15),
+        fontWeight: "700",
+        color: gb.gray800,
     },
     articuloCard: {
         backgroundColor: gb.gray50,
@@ -249,7 +271,7 @@ export const s = StyleSheet.create({
         fontSize: normalize(13),
         fontWeight: "700",
         color: gb.blue550,
-        minWidth: normalize(52),
+        minWidth: normalize(68),
         textAlign: "right",
     },
     btnEliminarContainer: {
@@ -275,7 +297,7 @@ export const s = StyleSheet.create({
         backgroundColor: gb.gray50,
         borderTopWidth: 1,
         borderTopColor: gb.gray200,
-        paddingHorizontal: normalize(16),
+        paddingHorizontal: contentPaddingH + normalize(16),
         paddingTop: normalize(10),
         paddingBottom: normalize(12),
         gap: normalize(10),

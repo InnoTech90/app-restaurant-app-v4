@@ -52,7 +52,7 @@ export const s = StyleSheet.create({
         flex: 1,
     },
     scrollContent: {
-        paddingHorizontal: isTablet ? contentPaddingH + normalize(12) : normalize(12),
+        paddingHorizontal: normalize(12),
         paddingTop: normalize(12),
         paddingBottom: normalize(120),
         gap: normalize(12),

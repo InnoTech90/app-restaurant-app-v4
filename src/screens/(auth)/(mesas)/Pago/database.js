@@ -1,5 +1,9 @@
 ﻿import AsyncStorage from "@react-native-async-storage/async-storage";
 import { withDb } from "../../../../utils/db";
+import {
+  conNombresDelPedido,
+  pedidoDeComanda,
+} from "../../../../utils/digitalOrders/comandaPedido";
 import { Database as CajaDatabase } from "../../Caja/dataBase";
 
 export default class Database {
@@ -29,7 +33,7 @@ export default class Database {
         `SELECT ca.* FROM COMANDA_ARTICULO ca WHERE ca.ID_COMANDA = ? ORDER BY ca.ID ASC`,
         [idComanda],
       );
-      return Promise.all(
+      const articulos = await Promise.all(
         renglones.map(async (renglon) => {
           const articulo = await db.getFirstAsync(
             `SELECT * FROM ARTICULO WHERE UUID = ?`,
@@ -60,6 +64,11 @@ export default class Database {
           };
         }),
       );
+      const comanda = await db.getFirstAsync(
+        `SELECT PEDIDO_DIGITAL FROM COMANDA WHERE ID = ?`,
+        [idComanda],
+      );
+      return conNombresDelPedido(articulos, pedidoDeComanda(comanda));
     });
   }
 

@@ -530,6 +530,7 @@ export const DatabaseSchema = {
           ORIGEN NVARCHAR DEFAULT 'POS',
           ID_PEDIDO_DIGITAL NVARCHAR,
           TIPO_ENTREGA NVARCHAR,
+          PEDIDO_DIGITAL NVARCHAR,
           FECHA_CIERRE DATETIME
         )
       `,

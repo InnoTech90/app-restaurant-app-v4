@@ -24,8 +24,10 @@ const PagoInfoComanda = ({
         >
             <View style={s.body}>
                 <View style={s.row}>
-                    <Text style={s.label}>Mesa</Text>
-                    <Text style={s.valor}>{mesa?.NOMBRE ?? "—"}</Text>
+                    <Text style={s.label}>{mesa?.PEDIDO_EN_LINEA ? "Entrega" : "Mesa"}</Text>
+                    <Text style={s.valor}>
+                        {mesa?.ENTREGA ?? mesa?.NOMBRE ?? "—"}
+                    </Text>
                 </View>
                 <View style={s.row}>
                     <Text style={s.label}>Folio</Text>
@@ -37,6 +39,9 @@ const PagoInfoComanda = ({
                 </View>
                 <View style={[s.row, s.rowTop]}>
                     <Text style={s.label}>Cliente</Text>
+                    {mesa?.PEDIDO_EN_LINEA ? (
+                        <Text style={s.valor}>{cliente?.NOMBRE}</Text>
+                    ) : (
                     <Button
                         styleContainer={s.clienteBtnContainer}
                         style={[s.clienteBtn, cliente && s.clienteBtnActivo]}
@@ -53,6 +58,7 @@ const PagoInfoComanda = ({
                             {cliente ? cliente.NOMBRE : "Asignar cliente"}
                         </Text>
                     </Button>
+                    )}
                 </View>
                 {!!cliente?.TELEFONO && (
                     <View style={s.row}>

@@ -3,7 +3,7 @@ import HeaderBar from "../../../../components/atoms/HeaderBar/HeaderBar";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { LinearGradient } from "../../../../components/atoms/FondoSolido/FondoSolido";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -46,9 +46,21 @@ import Database from "./database";
 import { s } from "./styles";
 import { color as tema } from "../../../../utils/theme";
 import { imprimirCuenta } from "../../../../utils/impresion";
+import {
+  clienteDePedido,
+  mesaDePedido,
+  notaDeVenta,
+  pedidoDeComanda,
+} from "../../../../utils/digitalOrders/comandaPedido";
+import PedidoEnLineaDatabase from "../../PedidoEnLinea/database";
+import { cancelarPedido, completarPedido } from "../../PedidoEnLinea/flujo";
+import { integracionPedidosEnLinea } from "../../PedidoEnLinea/integracion";
 
+// Cobro de una mesa (`id_mesa`) o de un pedido en línea (`id_comanda`).
 const Pago = () => {
-  const { id_mesa: idMesa } = useLocalSearchParams();
+  const { id_mesa: idMesa, id_comanda: idComandaPedido } =
+    useLocalSearchParams();
+  const esPedido = !!idComandaPedido;
   const [mesa, setMesa] = useState(null);
   const [cliente, setCliente] = useState(null);
   const [clientes, setClientes] = useState([]);
@@ -86,6 +98,7 @@ const Pago = () => {
   const [mostrarCajaCerrada, setMostrarCajaCerrada] = useState(false);
   const [finalizando, setFinalizando] = useState(false);
   const router = useRouter();
+  const pedido = useMemo(() => pedidoDeComanda(comanda), [comanda]);
   const campoDescuentoAbierto = useRef(false);
   const accionDescuentoRef = useRef(null);
 
@@ -153,24 +166,40 @@ const Pago = () => {
     setOpenConfirmCancelar(true);
   };
 
+  const salir = () => {
+    if (esPedido) router.dismissTo("/PedidoEnLinea");
+    else router.replace("/Inicio");
+  };
+
+  const guardarNotaDeVenta = async () => {
+    if (notaDebounceRef.current) clearTimeout(notaDebounceRef.current);
+    await Database.actualizarNota(comanda.ID, notaDeVenta(pedido, nota));
+  };
+
   const confirmarCancelarCuenta = async () => {
     if (cancelando || !comanda?.ID) return;
     setCancelando(true);
     setOpenNipCancelarModal(false);
     setOpenConfirmCancelar(false);
     try {
+      if (pedido) {
+        await cancelarPedido(pedido.id);
+        await guardarNotaDeVenta();
+      }
       await Database.cancelarComanda(comanda.ID);
       await AsyncStorage.multiRemove([
         `pago_monto_${comanda.ID}`,
         `pago_metodo_${comanda.ID}`,
       ]);
-      router.replace("/Inicio");
+      salir();
     } catch (e) {
       console.error("Error cancelando cuenta:", e);
       mostrarAviso({
         type: "danger",
         title: "Error",
-        message: "No se pudo cancelar la cuenta. Intenta de nuevo.",
+        message:
+          (esPedido && e?.message) ||
+          "No se pudo cancelar la cuenta. Intenta de nuevo.",
       });
       setCancelando(false);
     }
@@ -193,13 +222,20 @@ const Pago = () => {
 
   const obtenerCamposDefault = async () => {
     await ConfiguracionesDatabase.runMigraciones();
-    const mesaDb = await Database.getMesa(idMesa);
-    const comandaData = idMesa
-      ? await Database.getComandaActivaPorMesa(idMesa)
-      : null;
-    const clienteDb = comandaData?.ID_CLIENTE
-      ? await Database.getCliente(comandaData.ID_CLIENTE)
-      : null;
+    let comandaData = null;
+    if (esPedido) {
+      comandaData = await Database.getComanda(Number(idComandaPedido));
+    } else if (idMesa) {
+      comandaData = await Database.getComandaActivaPorMesa(idMesa);
+    }
+    const pedidoData = pedidoDeComanda(comandaData);
+    const mesaDb = pedidoData
+      ? mesaDePedido(pedidoData)
+      : await Database.getMesa(idMesa ?? "");
+    let clienteDb = clienteDePedido(pedidoData);
+    if (!pedidoData && comandaData?.ID_CLIENTE) {
+      clienteDb = await Database.getCliente(comandaData.ID_CLIENTE);
+    }
     const formatosPagoDb = await Database.getFormatosPago();
     const configuracionesDb = await Database.getConfiguraciones();
     const clientesDb = await Database.getClientes();
@@ -230,6 +266,20 @@ const Pago = () => {
     setDescuentoEsPct(Number(configuracionesDb?.DESCUENTOS_ES_PCT ?? 0) === 1);
     setCostoEnvio(String(num(configuracionesDb?.COSTO_ENVIO)));
     setCostoEnvioEsPct(Number(configuracionesDb?.COSTO_ENVIO_ES_PCT ?? 0) === 1);
+
+    // Pedido en línea: se cobra el total que vio el cliente en el menú
+    // digital, sin los adicionales de Configuraciones.
+    if (pedidoData) {
+      setImpuestosPct("0");
+      setDesglosarImpuestos(false);
+      setDescuento("0");
+      setCostoEnvio(String(num(pedidoData.shippingCost)));
+      setCostoEnvioEsPct(false);
+      const elegido = formatosPagoDb.find(
+        (f) => f.UUID && f.UUID === pedidoData.paymentMethodId,
+      );
+      metodoInicial = elegido?.ID ?? metodoInicial;
+    }
 
     // Restaurar estado de bloqueo si la comanda ya fue impresa
     const yaImpresa = comandaData?.ESTATUS === 4;
@@ -274,7 +324,7 @@ const Pago = () => {
       };
 
       cargar();
-    }, [idMesa]),
+    }, [idMesa, idComandaPedido]),
   );
 
   const articulos = articulosComanda;
@@ -381,6 +431,27 @@ const Pago = () => {
     }
   };
 
+  /** Evita cobrar dos veces un pedido que reciben varias tablets. */
+  const seAtendioEnOtroDispositivo = async () => {
+    if (!(await verificarConexionInternet())) return false;
+    const actual = await integracionPedidosEnLinea
+      .detalle(pedido.id)
+      .catch(() => null);
+    if (!["completed", "cancelled"].includes(actual?.status)) return false;
+
+    await PedidoEnLineaDatabase.descartarComanda(comanda.ID);
+    mostrarAviso({
+      type: "warning",
+      title: "Pedido ya atendido",
+      message:
+        actual.status === "completed"
+          ? "Este pedido ya se cobró en otro dispositivo."
+          : "Este pedido se canceló en otro dispositivo.",
+    });
+    salir();
+    return true;
+  };
+
   const finalizarVenta = async () => {
     if (!comanda?.ID || finalizando) return;
     if (!tieneMetodoPago) {
@@ -394,6 +465,7 @@ const Pago = () => {
     const comandaId = comanda.ID;
     setFinalizando(true);
     try {
+      if (pedido && (await seAtendioEnOtroDispositivo())) return;
       const metodoPagoNombre = metodoPagoSeleccionado?.NOMBRE ?? null;
       const montoCobrado =
         Number(montoRecibido) > 0 ? Number(montoRecibido) : total;
@@ -417,6 +489,13 @@ const Pago = () => {
         `pago_metodo_${comandaId}`,
       ]);
       EdicionTicketStore.clear();
+      if (pedido) {
+        await guardarNotaDeVenta();
+        // Sin internet se completa al volver a abrir Pedidos en línea.
+        completarPedido(pedido.id).catch((e) =>
+          console.warn("Pedido sin completar en el servidor:", e?.message),
+        );
+      }
 
       // Con internet se sube en segundo plano; sin internet queda pendiente
       // hasta que el encargado sincronice desde Ventas.
@@ -434,7 +513,7 @@ const Pago = () => {
         },
       );
 
-      router.replace("/Inicio");
+      salir();
     } catch (e) {
       console.error("Error finalizando venta:", e);
       mostrarAviso({
@@ -477,6 +556,7 @@ const Pago = () => {
       params: {
         returnTo: "Pago",
         id_mesa: idMesa ? String(idMesa) : "",
+        id_comanda: idComandaPedido ? String(idComandaPedido) : "",
         abrir: "1",
       },
     });
@@ -650,9 +730,11 @@ const Pago = () => {
       <HeaderBar style={s.header}>
         <RecoverButton />
         <View style={s.headerCenter}>
-          <Text style={s.headerMesa}>{mesa?.NOMBRE ?? "Mesa"}</Text>
-          <Text style={s.headerSub}>
-            Folio #{comanda?.FICHA == 0 ? 0 : comanda?.FICHA} · {fecha} {hora}
+          <Text style={s.headerMesa} numberOfLines={1}>
+            {mesa?.NOMBRE ?? (esPedido ? "Pedido en línea" : "Mesa")}
+          </Text>
+          <Text style={s.headerSub} numberOfLines={1}>
+            {mesa?.ENTREGA ? `${mesa.ENTREGA} · ` : ""}Folio #{comanda?.FICHA == 0 ? 0 : comanda?.FICHA} · {fecha} {hora}
           </Text>
         </View>
         <Button
@@ -732,6 +814,7 @@ const Pago = () => {
           />
           <PagoArticulos
             articulos={articulos}
+            soloLectura={esPedido}
             onCambiarCantidad={cuentaImpresa ? undefined : cambiarCantidad}
             onEliminarArticulo={cuentaImpresa ? undefined : eliminarArticulo}
             disabled={cuentaImpresa}
@@ -1230,6 +1313,7 @@ const Pago = () => {
         <MesasNavButtons
           tabActiva="pagar"
           idMesa={idMesa}
+          idComandaPedido={idComandaPedido}
           comandaPayload={comandaPayload}
           tieneCliente={!!(cliente?.ID ?? comanda?.ID_CLIENTE)}
           onPressCliente={irClientes}

@@ -5,11 +5,15 @@ import {
   dinero,
   haceCuanto,
   iconoEntrega,
+  textoArticulos,
   textoEntrega,
 } from "../../../utils/digitalOrders/formato";
 import { normalize } from "../../../utils/funcionesMaquetado/responsiveWH";
 import { color } from "../../../utils/theme";
 import { s } from "./styles";
+
+const COMANDA = { label: "Comanda", accion: "Comanda", icono: "receipt-outline" };
+const COBRAR = { label: "Cobrar", accion: "Pago", icono: "cash-outline" };
 
 const ESTATUS = {
   pending: {
@@ -17,8 +21,8 @@ const ESTATUS = {
     color: color.warning,
     fondo: color.warningSoft,
     acciones: [
-      { label: "Rechazar", status: "cancelled", peligro: true },
-      { label: "Aceptar", status: "preparing", icono: "checkmark" },
+      { label: "Rechazar", accion: "rechazar", tono: "peligro" },
+      { label: "Aceptar", accion: "Comanda", icono: "checkmark", tono: "principal" },
     ],
   },
   preparing: {
@@ -26,16 +30,15 @@ const ESTATUS = {
     color: color.info,
     fondo: color.infoSoft,
     acciones: [
-      { label: "Marcar listo", status: "ready", icono: "restaurant" },
+      { label: "Listo", accion: "listo", icono: "bag-check-outline" },
+      { ...COMANDA, tono: "principal" },
     ],
   },
   ready: {
     label: "Listo",
     color: color.success,
     fondo: color.successSoft,
-    acciones: [
-      { label: "Completar", status: "completed", icono: "checkmark-done" },
-    ],
+    acciones: [COMANDA, { ...COBRAR, tono: "principal" }],
   },
   completed: {
     label: "Completado",
@@ -51,138 +54,169 @@ const ESTATUS = {
   },
 };
 
-const Dato = ({ icono, children }) => (
-  <View style={s.dato}>
-    <Ionicons name={icono} size={normalize(15)} color={color.textMuted} />
-    <Text style={s.datoTexto}>{children}</Text>
-  </View>
-);
+const TONOS = {
+  principal: { estilo: s.accionPrincipal, color: color.textOnPrimary },
+  peligro: { estilo: s.accionPeligro, color: color.danger },
+  normal: { estilo: s.accionNormal, color: color.title },
+};
 
-/** `actualizando`: estatus que se está enviando para este pedido, o null. */
-const PedidoEnLineaCard = ({ order, onAction, actualizando, bloqueado }) => {
+const ARTICULOS_VISIBLES = 4;
+
+// Con la letra del sistema al máximo los botones se cortaban.
+const Texto = (props) => <Text maxFontSizeMultiplier={1.15} {...props} />;
+
+const estadoImpresion = (comanda) => {
+  if (Number(comanda?.ESTATUS) === 4) return "Cuenta impresa";
+  if (Number(comanda?.CONT_IMPRESO) > 0) return "Comanda impresa";
+  return null;
+};
+
+/**
+ * `comanda`: la que ya se abrió para este pedido en el dispositivo, si hay.
+ * `enProceso`: acción que se está ejecutando en este pedido, o null.
+ */
+const PedidoEnLineaCard = ({
+  order,
+  comanda,
+  onTocar,
+  onAccion,
+  enProceso,
+  bloqueado,
+}) => {
   const estatus = ESTATUS[order.status] ?? ESTATUS.pending;
+  const articulos = order.items || [];
+  const ocultos = articulos.length - ARTICULOS_VISIBLES;
+  const impresion = estadoImpresion(comanda);
 
   return (
-    <View style={s.card}>
+    <Pressable
+      style={({ pressed }) => [s.card, pressed && s.presionado]}
+      onPress={() => onTocar(order)}
+      disabled={bloqueado || estatus.acciones.length === 0}
+    >
       <View style={[s.franja, { backgroundColor: estatus.color }]} />
 
       <View style={s.contenido}>
-        <View style={s.encabezado}>
-          <View style={[s.icono, { backgroundColor: estatus.fondo }]}>
+        <View style={s.fila}>
+          <View style={[s.estatus, { backgroundColor: estatus.fondo }]}>
+            <Texto style={[s.estatusTexto, { color: estatus.color }]}>
+              {estatus.label}
+            </Texto>
+          </View>
+          <Texto style={s.tiempo} numberOfLines={1}>
+            {haceCuanto(order.createdAt)}
+          </Texto>
+        </View>
+
+        <View>
+          <View style={s.fila}>
+            <Texto style={s.cliente} numberOfLines={2}>
+              {order.customerName}
+            </Texto>
+            <Texto style={s.total}>{dinero(order.total)}</Texto>
+          </View>
+          <View style={s.dato}>
             <Ionicons
               name={iconoEntrega(order)}
-              size={normalize(22)}
-              color={estatus.color}
+              size={normalize(15)}
+              color={color.primaryDark}
             />
+            <Texto style={s.datoTexto} numberOfLines={1}>
+              {textoEntrega(order)} · {textoArticulos(order)}
+            </Texto>
           </View>
-          <View style={s.encabezadoInfo}>
-            <Text style={s.cliente} numberOfLines={2}>
-              {order.customerName}
-            </Text>
-            <Text style={s.subtitulo}>
-              {textoEntrega(order)} · {haceCuanto(order.createdAt)}
-            </Text>
-          </View>
-          <View style={[s.estatus, { backgroundColor: estatus.fondo }]}>
-            <Text style={[s.estatusTexto, { color: estatus.color }]}>
-              {estatus.label}
-            </Text>
-          </View>
+          {order.deliveryAddress ? (
+            <View style={s.dato}>
+              <Ionicons
+                name="location-outline"
+                size={normalize(15)}
+                color={color.textMuted}
+              />
+              <Texto style={s.datoTexto} numberOfLines={2}>
+                {order.deliveryAddress}
+              </Texto>
+            </View>
+          ) : null}
         </View>
 
         <View style={s.articulos}>
-          {(order.items || []).map((item) => (
+          {articulos.slice(0, ARTICULOS_VISIBLES).map((item) => (
             <View key={item.id} style={s.articulo}>
-              <View style={s.cantidad}>
-                <Text style={s.cantidadTexto}>{item.quantity}</Text>
-              </View>
-              <View style={s.articuloInfo}>
-                <Text style={s.articuloNombre}>{item.articleName}</Text>
-                {(item.complements || []).map((c) => (
-                  <Text key={c.id} style={s.complemento}>
-                    + {c.quantity > 1 ? `${c.quantity} ` : ""}
-                    {c.complementName}
-                  </Text>
-                ))}
-                {item.notes ? (
-                  <Text style={s.notaArticulo}>{item.notes}</Text>
-                ) : null}
-              </View>
-              <Text style={s.importe}>{dinero(item.lineTotal)}</Text>
+              <Texto style={s.cantidad}>{item.quantity}×</Texto>
+              <Texto style={s.articuloNombre} numberOfLines={2}>
+                {item.articleName}
+              </Texto>
             </View>
           ))}
+          {ocultos > 0 ? (
+            <Texto style={s.mas}>
+              {ocultos === 1 ? "y 1 más" : `y ${ocultos} más`}
+            </Texto>
+          ) : null}
         </View>
 
         {order.notes ? (
-          <View style={s.nota}>
+          <View style={s.dato}>
             <Ionicons
-              name="chatbubble-ellipses"
+              name="chatbubble-ellipses-outline"
               size={normalize(15)}
               color={color.warning}
             />
-            <Text style={s.notaTexto}>{order.notes}</Text>
+            <Texto style={s.datoTexto} numberOfLines={2}>
+              {order.notes}
+            </Texto>
           </View>
         ) : null}
 
-        <View style={s.datos}>
-          <Dato icono="call-outline">{order.customerPhone}</Dato>
-          {order.deliveryAddress ? (
-            <Dato icono="location-outline">{order.deliveryAddress}</Dato>
-          ) : null}
-          {order.paymentMethodName ? (
-            <Dato icono="wallet-outline">{order.paymentMethodName}</Dato>
-          ) : null}
-        </View>
-
-        <View style={s.pie}>
-          <View style={s.filaTotal}>
-            <Text style={s.totalEtiqueta}>
-              {Number(order.shippingCost) > 0
-                ? `Total (envío ${dinero(order.shippingCost)})`
-                : "Total"}
-            </Text>
-            <Text style={s.total}>{dinero(order.total)}</Text>
+        {impresion ? (
+          <View style={s.dato}>
+            <Ionicons
+              name="print-outline"
+              size={normalize(15)}
+              color={color.success}
+            />
+            <Texto style={[s.datoTexto, s.impresa]}>{impresion}</Texto>
           </View>
+        ) : null}
 
-          {estatus.acciones.length > 0 ? (
-            <View style={s.acciones}>
-              {estatus.acciones.map((accion) => {
-                const tono = accion.peligro ? color.danger : color.textOnPrimary;
-                return (
-                  <Pressable
-                    key={accion.status}
-                    style={({ pressed }) => [
-                      s.accion,
-                      accion.peligro ? s.accionPeligro : s.accionPrincipal,
-                      (pressed || bloqueado) && s.atenuado,
-                    ]}
-                    onPress={() => onAction(order, accion.status)}
-                    disabled={bloqueado}
-                  >
-                    {actualizando === accion.status ? (
-                      <ActivityIndicator size="small" color={tono} />
-                    ) : (
-                      <>
-                        {accion.icono ? (
-                          <Ionicons
-                            name={accion.icono}
-                            size={normalize(16)}
-                            color={tono}
-                          />
-                        ) : null}
-                        <Text style={[s.accionTexto, { color: tono }]}>
-                          {accion.label}
-                        </Text>
-                      </>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-        </View>
+        {estatus.acciones.length > 0 ? (
+          <View style={s.acciones}>
+            {estatus.acciones.map(({ label, accion, icono, tono = "normal" }) => (
+              <Pressable
+                key={accion}
+                style={({ pressed }) => [
+                  s.accion,
+                  TONOS[tono].estilo,
+                  (pressed || bloqueado) && s.atenuado,
+                ]}
+                onPress={() => onAccion(order, accion)}
+                disabled={bloqueado}
+              >
+                {enProceso === accion ? (
+                  <ActivityIndicator size="small" color={TONOS[tono].color} />
+                ) : (
+                  <>
+                    {icono ? (
+                      <Ionicons
+                        name={icono}
+                        size={normalize(16)}
+                        color={TONOS[tono].color}
+                      />
+                    ) : null}
+                    <Texto
+                      style={[s.accionTexto, { color: TONOS[tono].color }]}
+                      numberOfLines={1}
+                    >
+                      {label}
+                    </Texto>
+                  </>
+                )}
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
-    </View>
+    </Pressable>
   );
 };
 

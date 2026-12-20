@@ -51,8 +51,11 @@ const Caja = () => {
   const idMesaRetorno = Array.isArray(params.id_mesa)
     ? params.id_mesa[0]
     : params.id_mesa;
+  const idComandaPedido = Array.isArray(params.id_comanda)
+    ? params.id_comanda[0]
+    : params.id_comanda;
   const abrir = Array.isArray(params.abrir) ? params.abrir[0] : params.abrir;
-  const vieneDePago = returnTo === "Pago" && !!idMesaRetorno;
+  const vieneDePago = returnTo === "Pago" && !!(idMesaRetorno || idComandaPedido);
   const abrirAlEntrar = abrir === "1";
   const modalAperturaSolicitadoRef = useRef(false);
 
@@ -94,6 +97,13 @@ const Caja = () => {
 
   const regresarAPago = useCallback(() => {
     setAuthHeaderTitulo("Pagar");
+    if (idComandaPedido) {
+      router.navigate({
+        pathname: "/PedidoEnLinea/Pago",
+        params: { id_comanda: String(idComandaPedido) },
+      });
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
       return;
@@ -102,7 +112,7 @@ const Caja = () => {
       pathname: "/Pago",
       params: { id_mesa: String(idMesaRetorno) },
     });
-  }, [idMesaRetorno, router]);
+  }, [idComandaPedido, idMesaRetorno, router]);
 
   const getData = useCallback(async () => {
     try {
