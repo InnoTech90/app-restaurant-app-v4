@@ -16,6 +16,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import Button from "../../../../components/atoms/Button/Button";
 import Input from "../../../../components/atoms/Input/Input";
 import ModalWarning from "../../../../components/Molecules/ModalWarning/ModalWarning";
+import { resetLocalData } from "../../../../utils/db";
 import { AuthContext } from "../../../../utils/AuthContext/AuthContext";
 import { gb } from "../../../globalStyles";
 import { ApiLogin } from "./integracion";
@@ -62,6 +63,11 @@ function Login() {
       }
 
       const res = resultado.data;
+      // Datos de otra sucursal que quedaron en el dispositivo: no se mezclan
+      const sucursalAnterior = await AsyncStorage.getItem("qrCode");
+      if (sucursalAnterior && sucursalAnterior !== codigo) {
+        await resetLocalData();
+      }
       await AsyncStorage.setItem("deviceKey", res.device.deviceKey);
       await AsyncStorage.setItem("qrCode", codigo);
       contextoAutenticacion.autenticar();

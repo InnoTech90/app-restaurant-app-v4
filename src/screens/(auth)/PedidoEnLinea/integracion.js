@@ -56,7 +56,12 @@ export const integracionPedidosEnLinea = {
       });
       return response.data;
     } catch (error) {
-      if (error?.response?.status === 404) {
+      // null solo si el pedido no existe; un servidor sin esta ruta también
+      // responde 404 ("Cannot GET ...") y eso no dice nada del pedido.
+      if (
+        error?.response?.status === 404 &&
+        !/cannot get/i.test(String(error.response.data?.message ?? ""))
+      ) {
         return null;
       }
       const err = new Error(
