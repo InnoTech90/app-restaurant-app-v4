@@ -436,14 +436,19 @@ export class Database {
     const qrData = await AsyncStorage.getItem("qrCode");
     const db = await getDb();
 
-    if (!Array.isArray(data?.data) || data.data.length === 0) {
+    if (!Array.isArray(data?.data)) {
       return;
     }
 
-    // Marcar mesas existentes como inactivas
+    // Marcar mesas existentes como inactivas (si la lista viene vacía, quedan
+    // todas inactivas: se dieron de baja en el panel o la sucursal no tiene).
     await db.runAsync(`UPDATE MESA SET ACTIVO = 0 WHERE ID_SUCURSAL = ?`, [
       qrData,
     ]);
+
+    if (data.data.length === 0) {
+      return;
+    }
 
     // Insertar o actualizar mesas existentes por UUID para reflejar cambios como nombre,
     // descripción u otras propiedades sin duplicar registros.
