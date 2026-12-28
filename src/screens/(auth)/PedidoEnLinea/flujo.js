@@ -39,6 +39,37 @@ export const cancelarPedido = async (id) => {
 };
 
 /**
+ * Quita la comanda abierta de un pedido que ya no está en curso: se cobró o se
+ * canceló en otro lado, o ya no existe en el servidor.
+ */
+const descartarSiYaSeAtendio = async (comanda) => {
+  const pedido = await integracionPedidosEnLinea.detalle(
+    comanda.ID_PEDIDO_DIGITAL,
+  );
+  if (!pedido || ["completed", "cancelled"].includes(pedido.status)) {
+    await PedidoEnLineaDatabase.descartarComanda(comanda.ID);
+  }
+};
+
+/**
+ * Revisa las comandas abiertas de pedidos en línea sin tener que entrar a esa
+ * pantalla. Se llama antes de avisar de "comandas abiertas". Sin internet no
+ * cambia nada.
+ */
+export const descartarComandasAtendidas = async () => {
+  const comandas = await PedidoEnLineaDatabase.getComandas();
+  await Promise.all(
+    comandas
+      .filter((comanda) => Number(comanda.ACTIVO) === 1)
+      .map((comanda) =>
+        descartarSiYaSeAtendio(comanda).catch((error) =>
+          console.warn("Pedido en línea sin revisar:", error?.message),
+        ),
+      ),
+  );
+};
+
+/**
  * Pone de acuerdo las comandas de este dispositivo con los pedidos activos del
  * servidor: completa los que se cobraron sin internet y quita las comandas de
  * los que se cobraron o cancelaron en otro dispositivo.
@@ -60,10 +91,7 @@ export const conciliarPedidos = async (activos) => {
       } else if (ids.has(id)) {
         comandas.set(id, comanda);
       } else {
-        const pedido = await integracionPedidosEnLinea.detalle(id);
-        if (["completed", "cancelled"].includes(pedido?.status)) {
-          await PedidoEnLineaDatabase.descartarComanda(comanda.ID);
-        }
+        await descartarSiYaSeAtendio(comanda);
       }
     } catch (error) {
       // Se reintenta la próxima vez que se abra la lista.

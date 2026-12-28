@@ -98,10 +98,18 @@ export async function clearLocalTables() {
 export async function resetLocalData() {
   return withDb("resetLocalData", async (database) => {
     await clearAllTables(database);
+    // DELETE solo marca las páginas como libres: VACUUM quita los datos del archivo.
+    await database
+      .execAsync("VACUUM")
+      .catch((error) => console.warn("VACUUM omitido:", error?.message));
 
     await AsyncStorage.multiRemove([
       "deviceKey",
       "qrCode",
+      "branchId",
+      "AuthHeaderTitulo",
+      "caja_historial_ocultos",
+      "ultimoDiaBienvenida",
       "MesaSeleccionada",
       "montoRecibido",
       "authData",

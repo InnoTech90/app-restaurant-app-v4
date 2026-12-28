@@ -41,6 +41,14 @@ export class integracionPantallaDeCarga {
       await Database.mesasModel(response.data);
       return response.data;
     } catch (error) {
+      // Backend anterior responde 404 cuando la sucursal no tiene mesas
+      // activas (negocio o sucursal nuevos): se carga como lista vacía.
+      if (error?.response?.status === 404) {
+        const vacio = { data: [] };
+        await Database.mesasModel(vacio);
+        return vacio;
+      }
+
       console.error("Error fetching table data:", error);
 
       throw error;

@@ -32,7 +32,7 @@ import NipModal from "../../components/Molecules/NipModal/NipModal";
 import { dataBase } from "../../components/Molecules/NipModal/database";
 import { AuthContext } from "../../utils/AuthContext/AuthContext";
 import { mostrarAviso } from "../../utils/avisoModal";
-import { getDb } from "../../utils/db";
+import { resetLocalData, getDb } from "../../utils/db";
 import { logoUsable } from "../../utils/logoSucursal";
 import {
   DIGITAL_ORDERS_CAPABILITY_EVENT,
@@ -428,6 +428,22 @@ export default function AuthLayout() {
     }
   };
 
+  /** Sale al login sin dejar datos del negocio en el dispositivo. */
+  const desvincular = async () => {
+    try {
+      await resetLocalData();
+    } catch (error) {
+      console.error("Error eliminando datos locales al desvincular:", error);
+      mostrarAviso({
+        type: "danger",
+        title: "No se borraron los datos",
+        message:
+          "Se cerró la sesión, pero no se pudieron eliminar los datos guardados en este dispositivo.",
+      });
+    }
+    await contextoAutenticacion.desautenticar();
+  };
+
   const intentarCerrarSesion = async () => {
     try {
       const pendientes = await obtenerPendientesSincronizacion();
@@ -443,9 +459,9 @@ export default function AuthLayout() {
 
       pedirNip(
         "Cerrar sesión",
-        () => {
+        async () => {
           revocarTodasLasSecciones();
-          contextoAutenticacion.desautenticar();
+          await desvincular();
         },
         { modo: "acceso", keywords: [] },
       );
@@ -460,23 +476,30 @@ export default function AuthLayout() {
     }
   };
 
-  // Dispositivo desactivado/eliminado en User → cerrar sesión cuanto antes.
-  // Los datos locales (ventas pendientes) NO se borran: desautenticar solo
-  // cierra la sesión, y el dispositivo ya no puede volver a entrar.
+  // Dispositivo desactivado/eliminado en User → cerrar sesión cuanto antes y
+  // borrar los datos locales. Si quedan ventas, cortes o cuentas que no se
+  // subieron se conservan (el servidor ya no las acepta y se perderían): se
+  // suben si reactivan el dispositivo, o se borran al vincularlo a otra sucursal.
   useEffect(() => {
     if (!contextoAutenticacion?.autenticado) return undefined;
     reiniciarAvisoDispositivo();
 
     const sub = DeviceEventEmitter.addListener(
       DISPOSITIVO_DESACTIVADO_EVENT,
-      () => {
+      async () => {
         revocarTodasLasSecciones();
-        contextoAutenticacion.desautenticar();
+        // Si no se puede comprobar, se conservan
+        const sinSubir = await obtenerPendientesSincronizacion()
+          .then(hayPendientesCierreSesion)
+          .catch(() => true);
+        if (sinSubir) await contextoAutenticacion.desautenticar();
+        else await desvincular();
         mostrarAviso({
           type: "danger",
           title: "Dispositivo desactivado",
-          message:
-            "Este dispositivo fue desactivado por el administrador del negocio y se cerró la sesión.",
+          message: sinSubir
+            ? "Este dispositivo fue desactivado por el administrador del negocio y se cerró la sesión. Hay ventas o cuentas que no se alcanzaron a subir: siguen guardadas aquí. Pide que lo reactiven para subirlas antes de vincularlo a otra sucursal."
+            : "Este dispositivo fue desactivado por el administrador del negocio. Se cerró la sesión y se borraron los datos guardados aquí.",
         });
       },
     );
